@@ -1,6 +1,12 @@
-import "@fontsource-variable/archivo";
+import "@fontsource-variable/mona-sans/wdth.css";
 import { createRoot } from "react-dom/client";
-import { App } from "./app.tsx";
-import "./styles.css";
+import { App } from "./App.tsx";
+import "./styles/base.css";
+import "./styles/seam.css";
+import "./styles/home.css";
+import "./styles/convert.css";
+import "./styles/ledger.css";
 
-createRoot(document.getElementById("root")!).render(<App />);
+const root = document.getElementById("root");
+if (!root) throw new Error("index.html has no #root");
+createRoot(root).render(<App />);

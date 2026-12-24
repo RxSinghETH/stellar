@@ -1,0 +1,146 @@
+/* Two halves that meet in the middle. Used in the hero, on the Convert page and on every ticket. */
+
+.seam {
+  --apart: 34px;
+  --lane: 76px;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+
+.seam .half {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 26px 0 74px;
+}
+
+.seam .half.eur {
+  --solid: #fff;
+  --pale: rgb(255 255 255 / 0.42);
+  background: var(--eur);
+  color: #fff;
+}
+
+.seam .half.usd {
+  --solid: var(--usd-strong);
+  --pale: rgb(12 91 61 / 0.36);
+  background: var(--usd);
+  color: #06331f;
+}
+
+.seam .half p {
+  padding: 0 24px;
+}
+
+.seam .half.usd p {
+  text-align: right;
+}
+
+.seam .half b {
+  display: block;
+  font-size: 1.7rem;
+  font-stretch: 112%;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.seam .lane {
+  display: flex;
+  height: var(--lane);
+}
+
+.seam .lane i {
+  transition:
+    width 0.7s var(--ease),
+    transform 0.7s var(--ease);
+}
+
+/* Each lane is laid out from the seam outwards. */
+.seam .eur .lane {
+  flex-direction: row-reverse;
+  padding-left: 24px;
+}
+
+.seam .usd .lane {
+  padding-right: 24px;
+}
+
+.seam .matched {
+  background: var(--solid);
+}
+
+.seam .gap {
+  background: repeating-linear-gradient(115deg, var(--pale) 0 6px, transparent 6px 12px);
+}
+
+.seam.filled .gap {
+  background: var(--pale);
+}
+
+.seam:not(.met) .eur .lane i {
+  transform: translateX(calc(-1 * var(--apart)));
+}
+
+.seam:not(.met) .usd .lane i {
+  transform: translateX(var(--apart));
+}
+
+.seam .pin {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  padding: 5px 16px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  transform: translateX(-50%);
+}
+
+.seam .pin::before {
+  position: absolute;
+  bottom: 100%;
+  width: 2px;
+  height: 14px;
+  background: var(--ink);
+  content: "";
+}
+
+.seam .pin b {
+  font-size: 1.15rem;
+  line-height: 1.25;
+}
+
+.seam .pin span {
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+@media (max-width: 720px) {
+  .seam {
+    --apart: 16px;
+    --lane: 58px;
+  }
+
+  .seam .half p {
+    padding: 0 14px;
+    font-size: 0.9rem;
+  }
+
+  .seam .half b {
+    font-size: 1.3rem;
+  }
+
+  .seam .eur .lane {
+    padding-left: 10px;
+  }
+
+  .seam .usd .lane {
+    padding-right: 10px;
+  }
+}

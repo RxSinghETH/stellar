@@ -1,0 +1,30 @@
+.desk-ledger {
+  margin-top: 40px;
+}
+
+.desk-ledger > p {
+  margin: 6px 0 16px;
+  color: var(--soft);
+}
+
+.ticket > * + * {
+  margin-top: 12px;
+}
+
+.ticket .seam {
+  margin-top: 28px;
+  border-radius: 10px;
+}
+
+.ticket h2 {
+  margin-top: 48px;
+}
+
+.verdict {
+  max-width: var(--measure);
+  font-size: 1.15rem;
+}
+
+.transactions {
+  max-width: 640px;
+}
