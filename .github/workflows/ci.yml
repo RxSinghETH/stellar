@@ -24,7 +24,8 @@ jobs:
             exit 1
           }
         working-directory: contracts
-      - run: cargo build --release --target wasm32v1-none
+      - uses: stellar/stellar-cli@v30.1.0
+      - run: stellar contract build
         working-directory: contracts
       - name: The reference model still gives the committed answers
         run: python3 tools/make_vectors.py && git diff --exit-code contracts/midfix/src/vectors.txt
