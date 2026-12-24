@@ -9,20 +9,23 @@
   },
   "scripts": {
     "demo": "node scripts/demo.ts",
-    "keeper": "node scripts/keeper.ts",
-    "deploy": "node scripts/deploy.ts",
     "dev": "vite web",
     "build": "tsc --noEmit && vite build web",
-    "test": "node --test scripts/*.test.ts",
-    "test:contracts": "cargo test --manifest-path contracts/Cargo.toml"
+    "check": "biome check . && tsc --noEmit",
+    "test": "node --test 'sdk/src/*.test.ts'",
+    "test:contracts": "cargo test --manifest-path contracts/Cargo.toml",
+    "keeper": "node scripts/keeper.ts",
+    "compare": "node scripts/compare.ts",
+    "deploy": "node scripts/deploy.ts"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
     "@stellar/stellar-sdk": "^17.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

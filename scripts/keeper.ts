@@ -1,68 +1,97 @@
-// Keeps the public testnet desk moving: clears, settles and pays out every batch. Anyone can run it.
-//   npm run keeper                 only turns the handle
-//   npm run keeper -- --fill 800   also fills auctions once they pay 800 parts per million (0.08%)
+// Keeps the live testnet desk moving: clears, settles and pays out every batch. Anyone can run it.
+//   npm run keeper                 only does the public steps
+//   npm run keeper -- --fill 800   also bids in auctions once they pay 800 parts per million (0.08%)
 //   npm run keeper -- --once       does what is due now and stops
 import { parseArgs } from "node:util";
 import {
-  Side, Status, auctionPays, formatAmount, newAccount, now, open, send, sleep, type Desk,
-} from "../web/src/midfix.ts";
-import { explain } from "../web/src/errors.ts";
-import { deployment, give, txLink } from "./fast-desk.ts";
+  auctionOffer,
+  type Batch,
+  connect,
+  createAccount,
+  type Desk,
+  explainError,
+  explorerLink,
+  formatAmount,
+  isPaidOut,
+  mint,
+  nextStep,
+  nextUnpaid,
+  Status,
+  sendOk,
+  sleep,
+  unixTime,
+} from "../sdk/src/index.ts";
+import { deployment, tokenOf } from "./lib/private-desk.ts";
 
-const { values } = parseArgs({ options: { fill: { type: "string" }, once: { type: "boolean" } } });
-const fillAt = values.fill === undefined ? undefined : BigInt(values.fill);
-const key = await newAccount();
-const me = key.publicKey();
-const desk = await open<Desk>(deployment.desk, key);
-const config = (await desk.config()).result;
-const say = (label: bigint, text: string, hash?: string) =>
-  console.log(`${new Date().toISOString().slice(11, 19)}  batch ${label}  ${text}${hash ? "  " + txLink(hash) : ""}`);
+const ROUND = 4_000;
+/** The ledger's clock runs a few seconds behind ours. */
+const CLOCK_LAG = 5;
 
-/** Moves one batch as far as it can go now. Returns true if something may still be left to do. */
-async function push(label: bigint): Promise<boolean> {
-  const batch = (await desk.batch({ label })).result;
-  if (!batch) return false;
-  if (batch.status === Status.Open) {
-    if (now() < Number(label) + 20) return true;
-    const tx = await desk.clear({ label });
-    if (tx.result.isErr()) return true; // the price is not out yet
-    const { result, hash } = await send(tx);
-    say(label, `cleared, status ${result.unwrap()}`, hash);
-    return true;
-  }
-  if (batch.status === Status.Auction) {
-    const { spread } = auctionPays(batch, config, now());
-    if (now() >= Number(batch.auction_start + config.auction_secs) + 5) {
-      const { result, hash } = await send(await desk.settle({ label }));
-      result.unwrap();
-      say(label, "the reserve delivered the remainder", hash);
-    } else if (fillAt !== undefined && spread >= fillAt) {
-      await give(batch.short, me, batch.remainder, key);
-      const { result, hash } = await send(await desk.fill({ filler: me, label, min_receive: 0n }));
-      say(label, `filled ${formatAmount(batch.remainder)} ${batch.short === Side.Eur ? "EUR" : "USD"} for ${formatAmount(result.unwrap())}`, hash);
+const { values: options } = parseArgs({ options: { fill: { type: "string" }, once: { type: "boolean" } } });
+const bidFrom = options.fill === undefined ? undefined : BigInt(options.fill);
+const key = await createAccount();
+const desk = await connect<Desk>(deployment.live.desk, key);
+const { result: terms } = await desk.config();
+
+function report(label: bigint, text: string, hash?: string) {
+  const time = new Date().toISOString().slice(11, 19);
+  console.log(`${time}  batch ${label}  ${text}${hash ? `  ${explorerLink("tx", hash)}` : ""}`);
+}
+
+async function bid(label: bigint, batch: Batch) {
+  const filler = key.publicKey();
+  await mint(tokenOf(batch.short), filler, batch.remainder, key);
+  const { result, hash } = await sendOk(await desk.fill({ filler, label, min_receive: 0n }));
+  report(label, `delivered ${formatAmount(batch.remainder)} for ${formatAmount(result)}`, hash);
+}
+
+let attempts = 0;
+
+/** Does the next due step of one batch. */
+async function advance(label: bigint, batch: Batch) {
+  const now = unixTime() - CLOCK_LAG;
+  const wantsToBid =
+    bidFrom !== undefined && batch.status === Status.Auction && auctionOffer(batch, terms, now).spreadPpm >= bidFrom;
+  switch (nextStep(batch, Number(label), terms, now)) {
+    case "clear": {
+      const attempt = await desk.clear({ label });
+      if (attempt.result.isErr()) return; // The price is not out yet.
+      const { hash } = await sendOk(attempt);
+      return report(label, "cleared", hash);
     }
-    return true;
+    case "settle": {
+      const { hash } = await sendOk(await desk.settle({ label }));
+      return report(label, "the reserve delivered the gap", hash);
+    }
+    case "pay": {
+      const index = nextUnpaid(batch, attempts++);
+      if (index === undefined) return;
+      const { hash } = await sendOk(await desk.pay_out({ label, index }));
+      return report(label, `paid order ${index}`, hash);
+    }
+    default:
+      if (wantsToBid) await bid(label, batch);
   }
-  // A payout the token refuses throws. The batch then stays on the list and is tried again.
-  for (const [index, order] of batch.orders.entries()) {
-    if (order.want_sent && order.refund_sent) continue;
-    const { result, hash } = await send(await desk.pay_out({ label, index }));
-    result.unwrap();
-    say(label, `paid order ${index}`, hash);
-  }
-  return false;
 }
 
-console.log(`keeper ${me} on desk ${deployment.desk}`);
+console.log(`keeper ${key.publicKey()} on desk ${deployment.live.desk}`);
 const finished = new Set<bigint>();
-for (;;) {
-  const labels = await desk.recent().then((t) => t.result).catch((e) => (console.log(explain(e)), []));
-  for (const label of labels) {
-    if (finished.has(label)) continue;
-    // Somebody else may have done the step first. That is fine, the next round sees it.
-    const more = await push(label).catch((e) => (say(label, explain(e)), true));
-    if (!more) finished.add(label);
+
+async function round() {
+  const { result: labels } = await desk.recent();
+  for (const label of labels.filter((label) => !finished.has(label))) {
+    try {
+      const { result: batch } = await desk.batch({ label });
+      if (!batch || isPaidOut(batch)) finished.add(label);
+      else await advance(label, batch);
+    } catch (error) {
+      // Somebody else may have done the step first. The next round sees it.
+      report(label, explainError(error));
+    }
   }
-  if (values.once) break;
-  await sleep(4000);
 }
+
+do {
+  await round().catch((error) => console.log(explainError(error)));
+  if (!options.once) await sleep(ROUND);
+} while (!options.once);

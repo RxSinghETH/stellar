@@ -1,112 +1,169 @@
-// The whole product in about two minutes, on Stellar testnet: npm run demo
+// The whole product in about two and a half minutes, on Stellar testnet: npm run demo
 // Every run creates new accounts and its own desk. No wallet, no keys and no Rust needed.
 import assert from "node:assert/strict";
 import {
-  ONE, Side, Status, cost, formatAmount, newAccount, open, send, type Desk,
-} from "../web/src/midfix.ts";
-import { AUCTION, PRICE, balance, contractLink, customer, fastDesk, give, txLink, until } from "./fast-desk.ts";
+  balanceOf,
+  connect,
+  costOf,
+  createAccount,
+  type Desk,
+  explorerLink,
+  formatAmount,
+  mint,
+  Side,
+  Status,
+  sendOk,
+  standbyFee,
+  TOKEN,
+} from "../sdk/src/index.ts";
+import { AUCTION, createCustomer, deployPrivateDesk, PRICE, tokenOf, waitUntil } from "./lib/private-desk.ts";
 
 const PERIOD = 45;
-const FUNDS = 50_000n * ONE;
-const eur = (n: bigint) => `${formatAmount(n)} EUR`;
-const usd = (n: bigint) => `${formatAmount(n)} USD`;
-const feeOn = (max: bigint) => (max * 200n + 999_999n) / 1_000_000n;
-const started = Date.now();
+const ORDER_TIME = 20;
+const FUNDS = 50_000n * TOKEN;
+const STANDBY_PPM = 200;
+const SPREAD_PPM = 2_000n;
+/** Time for the ledger's clock to catch up with ours. */
+const CLOCK_LAG = 6;
 
-function teller(story: string) {
+const started = Date.now();
+const eur = (amount: bigint) => `${formatAmount(amount)} EUR`;
+const usd = (amount: bigint) => `${formatAmount(amount)} USD`;
+const holds = (side: Side, address: string) => balanceOf(tokenOf(side), address);
+
+/** Prints each step of one story with its time and its transaction. */
+function narrator(story: string) {
   return (text: string, hash?: string) => {
     const time = `${Math.round((Date.now() - started) / 1000)}s`.padStart(5);
-    console.log(`${time}  ${story.padEnd(9)}${text}${hash ? `\n${" ".repeat(16)}${txLink(hash)}` : ""}`);
+    const link = hash ? `\n${" ".repeat(16)}${explorerLink("tx", hash)}` : "";
+    console.log(`${time}  ${story.padEnd(9)}${text}${link}`);
   };
 }
 
-/** Payroll needs euros and an importer needs dollars. They trade with each other. A filler brings the rest. */
+/** Payroll needs euros and an importer needs dollars. They trade with each other. A bidder brings the rest. */
 async function match() {
-  const say = teller("match");
-  const maxUsd = 11_000n * ONE, maxEur = 6_100n * ONE, wantEur = 10_000n * ONE, wantUsd = 6_480n * ONE;
-  const [desk, payroll, importer, filler, staff, supplier] = await Promise.all([
-    fastDesk(PERIOD, FUNDS), customer(Side.Eur, maxUsd), customer(Side.Usd, maxEur),
-    newAccount(), newAccount(), newAccount(),
+  const say = narrator("match");
+  const payrollMax = 11_000n * TOKEN;
+  const payrollWant = 10_000n * TOKEN;
+  const importerMax = 6_100n * TOKEN;
+  const importerWant = 6_480n * TOKEN;
+  const gap = 4_000n * TOKEN;
+  const [desk, payroll, importer, bidder, staff, supplier] = await Promise.all([
+    deployPrivateDesk(PERIOD, FUNDS),
+    createCustomer(Side.Eur, payrollMax),
+    createCustomer(Side.Usd, importerMax),
+    createAccount(),
+    createAccount(),
+    createAccount(),
   ]);
-  await give(Side.Eur, filler.publicKey(), 4_000n * ONE, filler);
-  say(`desk ${contractLink(desk.id)}`);
+  await mint(tokenOf(Side.Eur), bidder.publicKey(), gap, bidder);
+  say(`desk ${explorerLink("contract", desk.id)}`);
 
-  const label = await desk.openBatch(20);
-  const [a, b] = await Promise.all([
-    payroll.place(desk.id, wantEur, staff.publicKey()),
-    importer.place(desk.id, wantUsd, supplier.publicKey()),
+  const label = await desk.openBatch(ORDER_TIME);
+  const batch = { label: BigInt(label) };
+  const [first, second] = await Promise.all([
+    payroll.place(desk.id, payrollWant, staff.publicKey()),
+    importer.place(desk.id, importerWant, supplier.publicKey()),
   ]);
-  assert.deepEqual([a.batch, b.batch], [label, label]);
-  say(`payroll wants exactly ${eur(wantEur)}, pays at most ${usd(maxUsd)}`, a.hash);
-  say(`an importer wants exactly ${usd(wantUsd)}, pays at most ${eur(maxEur)}`, b.hash);
+  assert.deepEqual([first.batch, second.batch], [label, label]);
+  say(`payroll wants exactly ${eur(payrollWant)}, pays at most ${usd(payrollMax)}`, first.hash);
+  say(`an importer wants exactly ${usd(importerWant)}, pays at most ${eur(importerMax)}`, second.hash);
 
-  await until(label);
+  await waitUntil(label);
   await desk.publish(label, PRICE);
-  const cleared = await send(await desk.desk.clear({ label: BigInt(label) }));
-  assert.equal(cleared.result.unwrap(), Status.Auction);
+  const cleared = await sendOk(await desk.client.clear(batch));
+  assert.equal(cleared.result, Status.Auction);
   say("orders closed, then the price came: 1.08. 6,000 EUR of the 10,000 is matched at mid", cleared.hash);
 
-  const fills = await open<Desk>(desk.id, filler);
-  const filled = await send(await fills.fill({ filler: filler.publicKey(), label: BigInt(label), min_receive: 4_320n * ONE }));
-  const paid = filled.result.unwrap();
-  say(`a filler delivers the missing 4,000 EUR for ${usd(paid)}, less than the reserve's ${usd(cost(Side.Eur, 4_000n * ONE, PRICE, 2_000n))}`, filled.hash);
+  const bidding = await connect<Desk>(desk.id, bidder);
+  const filled = await sendOk(
+    await bidding.fill({ filler: bidder.publicKey(), ...batch, min_receive: 4_320n * TOKEN }),
+  );
+  const reservePrice = costOf(Side.Eur, gap, PRICE, SPREAD_PPM);
+  say(
+    `a bidder delivers the missing ${eur(gap)} for ${usd(filled.result)}, less than the reserve's ${usd(reservePrice)}`,
+    filled.hash,
+  );
 
-  for (const { index } of [a, b]) (await send(await fills.pay_out({ label: BigInt(label), index }))).result.unwrap();
-  assert.equal(await balance(Side.Eur, staff.publicKey()), wantEur);
-  assert.equal(await balance(Side.Usd, supplier.publicKey()), wantUsd);
-  const cost1 = 6_480n * ONE + paid;
-  assert.equal(await balance(Side.Usd, payroll.key.publicKey()), maxUsd - feeOn(maxUsd) - cost1);
-  assert.equal(await balance(Side.Eur, importer.key.publicKey()), maxEur - feeOn(maxEur) - 6_000n * ONE);
-  assert.equal(await balance(Side.Usd, filler.publicKey()), paid);
-  say(`staff got exactly ${eur(wantEur)}. Payroll paid ${usd(cost1)}, a rate of ${(Number(cost1) / Number(wantEur)).toFixed(5)}`);
+  for (const { index } of [first, second]) await sendOk(await bidding.pay_out({ ...batch, index }));
+  const payrollPaid = importerWant + filled.result;
+  const importerPaid = 6_000n * TOKEN;
+  assert.equal(await holds(Side.Eur, staff.publicKey()), payrollWant);
+  assert.equal(await holds(Side.Usd, supplier.publicKey()), importerWant);
+  assert.equal(await holds(Side.Usd, bidder.publicKey()), filled.result);
+  assert.equal(await holds(Side.Usd, payroll.address), payrollMax - standbyFee(payrollMax, STANDBY_PPM) - payrollPaid);
+  assert.equal(
+    await holds(Side.Eur, importer.address),
+    importerMax - standbyFee(importerMax, STANDBY_PPM) - importerPaid,
+  );
+  const rate = (Number(payrollPaid) / Number(payrollWant)).toFixed(5);
+  say(`staff got exactly ${eur(payrollWant)}. Payroll paid ${usd(payrollPaid)}, a rate of ${rate}`);
   return "opposite orders met at the mid price and both sides got exactly what they asked for";
 }
 
 /** One order, nobody on the other side and nobody bidding. The reserve delivers. */
 async function backstop() {
-  const say = teller("backstop");
-  const max = 5_600n * ONE, want = 5_000n * ONE;
-  const [desk, payroll, staff] = await Promise.all([fastDesk(PERIOD, FUNDS), customer(Side.Eur, max), newAccount()]);
-  const label = await desk.openBatch(20);
+  const say = narrator("backstop");
+  const maxPay = 5_600n * TOKEN;
+  const want = 5_000n * TOKEN;
+  const [desk, payroll, staff] = await Promise.all([
+    deployPrivateDesk(PERIOD, FUNDS),
+    createCustomer(Side.Eur, maxPay),
+    createAccount(),
+  ]);
+  const label = await desk.openBatch(ORDER_TIME);
+  const batch = { label: BigInt(label) };
   const order = await payroll.place(desk.id, want, staff.publicKey());
   say(`payroll wants exactly ${eur(want)}. Nobody is on the other side`, order.hash);
-  await until(label);
+
+  await waitUntil(label);
   await desk.publish(label, PRICE);
-  const cleared = await send(await desk.desk.clear({ label: BigInt(label) }));
-  assert.equal(cleared.result.unwrap(), Status.Auction);
-  const start = Number((await desk.desk.batch({ label: BigInt(label) })).result!.auction_start);
+  const cleared = await sendOk(await desk.client.clear(batch));
+  assert.equal(cleared.result, Status.Auction);
   say("nobody bids in the auction", cleared.hash);
-  await until(start + AUCTION + 6);
-  const settled = await send(await desk.desk.settle({ label: BigInt(label) }));
-  settled.result.unwrap();
-  (await send(await desk.desk.pay_out({ label: BigInt(label), index: order.index }))).result.unwrap();
-  const paid = cost(Side.Eur, want, PRICE, 2_000n);
-  assert.equal(await balance(Side.Eur, staff.publicKey()), want);
-  assert.equal(await balance(Side.Usd, payroll.key.publicKey()), max - feeOn(max) - paid);
+
+  const { result: open } = await desk.client.batch(batch);
+  assert.ok(open);
+  await waitUntil(Number(open.auction_start) + AUCTION + CLOCK_LAG);
+  const settled = await sendOk(await desk.client.settle(batch));
+  await sendOk(await desk.client.pay_out({ ...batch, index: order.index }));
+  const paid = costOf(Side.Eur, want, PRICE, SPREAD_PPM);
+  assert.equal(await holds(Side.Eur, staff.publicKey()), want);
+  assert.equal(await holds(Side.Usd, payroll.address), maxPay - standbyFee(maxPay, STANDBY_PPM) - paid);
   say(`the reserve delivers all ${eur(want)} for ${usd(paid)}, 0.2% over mid`, settled.hash);
   return "an accepted order was delivered in full with nobody else around";
 }
 
 /** The oracle never publishes. Everyone gets everything back, fee included. */
 async function silence() {
-  const say = teller("silence");
-  const max = 1_200n * ONE;
-  const [desk, payroll, staff] = await Promise.all([fastDesk(PERIOD, FUNDS), customer(Side.Eur, max), newAccount()]);
-  const label = await desk.openBatch(20);
-  const order = await payroll.place(desk.id, 1_000n * ONE, staff.publicKey());
+  const say = narrator("silence");
+  const maxPay = 1_200n * TOKEN;
+  const [desk, payroll, staff] = await Promise.all([
+    deployPrivateDesk(PERIOD, FUNDS),
+    createCustomer(Side.Eur, maxPay),
+    createAccount(),
+  ]);
+  const label = await desk.openBatch(ORDER_TIME);
+  const batch = { label: BigInt(label) };
+  const order = await payroll.place(desk.id, 1_000n * TOKEN, staff.publicKey());
   say("payroll orders, then the price feed goes quiet", order.hash);
-  await until(label + PERIOD + 6);
-  const cleared = await send(await desk.desk.clear({ label: BigInt(label) }));
-  assert.equal(cleared.result.unwrap(), Status.Void);
-  (await send(await desk.desk.pay_out({ label: BigInt(label), index: order.index }))).result.unwrap();
-  assert.equal(await balance(Side.Usd, payroll.key.publicKey()), max);
-  assert.equal((await desk.desk.reserve()).result.eur_free, FUNDS);
-  say(`no price, no trade: all ${usd(max)} came back, fee included`, cleared.hash);
+
+  await waitUntil(label + PERIOD + CLOCK_LAG);
+  const cleared = await sendOk(await desk.client.clear(batch));
+  assert.equal(cleared.result, Status.Void);
+  await sendOk(await desk.client.pay_out({ ...batch, index: order.index }));
+  assert.equal(await holds(Side.Usd, payroll.address), maxPay);
+  assert.equal((await desk.client.reserve()).result.eur_free, FUNDS);
+  say(`no price, no trade: all ${usd(maxPay)} came back, fee included`, cleared.hash);
   return "a dead price feed cost nobody anything";
 }
 
-console.log("Midfix on Stellar testnet. Three stories run side by side, about two minutes.\n");
+console.log("Midfix on Stellar testnet. Three stories run side by side, about two and a half minutes.\n");
 const results = await Promise.allSettled([match(), backstop(), silence()]);
 console.log();
-for (const r of results) console.log(r.status === "fulfilled" ? `PASS  ${r.value}` : `FAIL  ${r.reason?.stack ?? r.reason}`);
-process.exit(results.every((r) => r.status === "fulfilled") ? 0 : 1);
+for (const result of results) {
+  console.log(
+    result.status === "fulfilled" ? `PASS  ${result.value}` : `FAIL  ${result.reason?.stack ?? result.reason}`,
+  );
+}
+process.exitCode = results.every((result) => result.status === "fulfilled") ? 0 : 1;
