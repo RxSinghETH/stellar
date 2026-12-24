@@ -688,6 +688,11 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
+/// Random sequences per test. Set SEQUENCES for a longer search.
+fn sequences() -> u32 {
+    std::env::var("SEQUENCES").ok().and_then(|n| n.parse().ok()).unwrap_or(1_500)
+}
+
 /// After every step the desk is solvent. At the end every batch finishes and everyone is paid exactly.
 fn survives(steps: std::vec::Vec<Step>) {
     let d = Desk::new();
@@ -812,7 +817,7 @@ fn survives(steps: std::vec::Vec<Step>) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 1_500, failure_persistence: None, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: sequences(), failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
     fn random_sequences_1(steps in proptest::collection::vec(step(), 1..45)) { survives(steps); }
     #[test]

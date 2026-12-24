@@ -1,7 +1,7 @@
 // Test accounts that live in this browser, so nobody needs a wallet to try the desk.
 import { Keypair } from "@stellar/stellar-sdk";
 import deployment from "../../deployments/testnet.json";
-import { ONE, Side, newAccount, open, send, type Token } from "./midfix.ts";
+import { ONE, Side, newAccount, open, reader, send, type Token } from "./midfix.ts";
 
 export { deployment };
 export const FUNDS = 100_000n * ONE;
@@ -36,13 +36,7 @@ export async function createAccount(role: Role, step: (text: string) => void): P
 
 export async function balances(id: string): Promise<Record<Side, bigint>> {
   const [eur, usd] = await Promise.all(
-    [deployment.eur, deployment.usd].map(async (token) => (await (await readToken(token)).balance({ id })).result),
+    [deployment.eur, deployment.usd].map(async (token) => (await (await reader<Token>(token)).balance({ id })).result),
   );
   return { [Side.Eur]: eur, [Side.Usd]: usd } as Record<Side, bigint>;
-}
-
-const readers = new Map<string, ReturnType<typeof open<Token>>>();
-function readToken(id: string) {
-  if (!readers.has(id)) readers.set(id, open<Token>(id));
-  return readers.get(id)!;
 }

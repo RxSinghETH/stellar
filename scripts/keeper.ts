@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import {
   Side, Status, auctionPays, formatAmount, newAccount, now, open, send, sleep, type Desk,
 } from "../web/src/midfix.ts";
+import { explain } from "../web/src/errors.ts";
 import { deployment, give, txLink } from "./fast-desk.ts";
 
 const { values } = parseArgs({ options: { fill: { type: "string" }, once: { type: "boolean" } } });
@@ -42,10 +43,12 @@ async function push(label: bigint): Promise<boolean> {
     }
     return true;
   }
+  // A payout the token refuses throws. The batch then stays on the list and is tried again.
   for (const [index, order] of batch.orders.entries()) {
     if (order.want_sent && order.refund_sent) continue;
     const { result, hash } = await send(await desk.pay_out({ label, index }));
-    say(label, result.isOk() ? `paid order ${index}` : `order ${index} cannot be paid now`, hash);
+    result.unwrap();
+    say(label, `paid order ${index}`, hash);
   }
   return false;
 }
@@ -53,10 +56,11 @@ async function push(label: bigint): Promise<boolean> {
 console.log(`keeper ${me} on desk ${deployment.desk}`);
 const finished = new Set<bigint>();
 for (;;) {
-  for (const label of (await desk.recent()).result) {
+  const labels = await desk.recent().then((t) => t.result).catch((e) => (console.log(explain(e)), []));
+  for (const label of labels) {
     if (finished.has(label)) continue;
     // Somebody else may have done the step first. That is fine, the next round sees it.
-    const more = await push(label).catch((e) => (say(label, String(e).split("\n")[0].slice(0, 160)), true));
+    const more = await push(label).catch((e) => (say(label, explain(e)), true));
     if (!more) finished.add(label);
   }
   if (values.once) break;

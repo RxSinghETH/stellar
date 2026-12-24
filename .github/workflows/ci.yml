@@ -6,7 +6,7 @@ jobs:
   contracts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32v1-none && rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -15,7 +15,14 @@ jobs:
         working-directory: contracts
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: contracts
-      - run: cargo test
+      - name: cargo test, showing any failure on the run's page
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test 2>&1 | tee test.log || {
+            grep -aE 'panicked at|^  left|^ right|minimal failing|test result: F|FAILED|error|SIG' test.log | cut -c1-900 | head -9 | sed 's/^/::error::/'
+            exit 1
+          }
         working-directory: contracts
       - run: cargo build --release --target wasm32v1-none
         working-directory: contracts
@@ -24,8 +31,8 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm

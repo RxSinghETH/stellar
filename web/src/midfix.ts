@@ -66,6 +66,18 @@ export function open<T>(contractId: string, key?: Keypair): Promise<contract.Cli
   return contract.Client.from<T>({ contractId, rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE, ...signer(key) });
 }
 
+/** Opens a contract for reading, once. A failed attempt is forgotten, so the next call tries again. */
+export function reader<T>(contractId: string): Promise<contract.Client & T> {
+  let client = readers.get(contractId);
+  if (!client) {
+    client = open(contractId);
+    readers.set(contractId, client);
+    client.catch(() => readers.delete(contractId));
+  }
+  return client as Promise<contract.Client & T>;
+}
+const readers = new Map<string, Promise<contract.Client>>();
+
 function signer(key?: Keypair) {
   if (!key) return {};
   return { publicKey: key.publicKey(), ...contract.basicNodeSigner(key, PASSPHRASE) };

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Crossing } from "./crossing.tsx";
 import { explain } from "./errors.ts";
 import {
-  D, ONE, Side, Status, auctionPays, cost, formatAmount, isAddress, now as clock, open, other, parseAmount, send,
+  D, ONE, Side, Status, auctionPays, cost, formatAmount, isAddress, now as clock, open, other, parseAmount, reader, send, sleep,
   type Desk, type Outcome,
 } from "./midfix.ts";
 import { Track } from "./track.tsx";
@@ -73,8 +73,8 @@ export function App() {
   const mine = (b: Labelled) => b.orders.some((o) => o.owner === keys.you?.publicKey());
   const openLabel = state && Number((BigInt(Math.floor(now)) + state.config.lead) / state.config.period + 1n) * Number(state.config.period);
   const unfinished = (b: Labelled) => b.status < Status.Done || b.orders.some((o) => !o.want_sent || !o.refund_sent);
-  // Follow the visitor's own batch until it is paid out, then keep showing it until the next order.
-  const own = state?.batches.find((b) => mine(b) && unfinished(b)) ?? state?.batches.find(mine);
+  // Follow the visitor's oldest unfinished batch until it is paid out, then keep showing the newest one for a while.
+  const own = state?.batches.findLast((b) => mine(b) && unfinished(b)) ?? state?.batches.find(mine);
   const showOwn = own && (unfinished(own) || now < own.label + 600);
   const shown = showOwn ? own : state?.batches.find((b) => b.label === openLabel);
 
@@ -185,8 +185,8 @@ function OrderForm({ state, busy, holds, error, hasAccount, onPlace }: {
         </label>
       </details>
       <dl className="costs">
-        <div><dt>If someone goes the other way</dt><dd>{units && price ? money(cost(side, units, price), pay, true) : "–"}</dd></div>
-        <div><dt>If the reserve delivers it all</dt><dd>{units && price ? money(cost(side, units, price, spread), pay, true) : "–"}</dd></div>
+        <div><dt>If fully matched</dt><dd>{units && price ? money(cost(side, units, price), pay, true) : "–"}</dd></div>
+        <div><dt>If not matched at all</dt><dd>{units && price ? money(cost(side, units, price, spread), pay, true) : "–"}</dd></div>
         <div><dt>Fee for guaranteed cover</dt><dd>{fee ? money(fee, pay, true) : "–"}</dd></div>
       </dl>
       <p className="hint">You get back whatever you do not spend.</p>
@@ -260,8 +260,22 @@ function Result({ batch, index, spread }: { batch: Labelled; index: number; spre
   const order = batch.orders[index];
   const finished = batch.status >= Status.Done;
   useEffect(() => {
-    if (!finished) return setOutcome(undefined);
-    void open<Desk>(deployment.desk).then((d) => d.outcome({ label: BigInt(batch.label), index })).then((t) => setOutcome(t.result.unwrap())).catch(() => {});
+    setOutcome(undefined);
+    if (!finished) return;
+    let live = true;
+    const read = async () => {
+      while (live) {
+        try {
+          const { result } = await (await reader<Desk>(deployment.desk)).outcome({ label: BigInt(batch.label), index });
+          if (live) setOutcome(result.unwrap());
+          return;
+        } catch {
+          await sleep(3000);
+        }
+      }
+    };
+    void read();
+    return () => { live = false; };
   }, [finished, batch.label, index]);
 
   const pay = other(order.side);
@@ -295,7 +309,7 @@ function History({ batches }: { batches: Labelled[] }) {
         <table>
           <thead><tr><th>Priced at</th><th>Orders</th><th>Price</th><th>Euros wanted</th><th>Dollars wanted</th><th>Gap</th><th>Gap filled by</th><th>State</th></tr></thead>
           <tbody>
-            {batches.map((b) => {
+            {batches.slice(0, 8).map((b) => {
               const sum = (s: Side) => b.orders.filter((o) => o.side === s).reduce((a, o) => a + o.want, 0n);
               return (
                 <tr key={b.label}>
