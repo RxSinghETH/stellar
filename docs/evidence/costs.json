@@ -1,0 +1,76 @@
+{
+  "measuredAt": "2026-12-24T14:34:05.164Z",
+  "eurUsd": 1.06926801844595,
+  "quotes": [
+    {
+      "from": "USDC",
+      "to": "EURC",
+      "amount": 1000,
+      "classic": 0.14,
+      "aquarius": -0.03
+    },
+    {
+      "from": "USDC",
+      "to": "EURC",
+      "amount": 10000,
+      "classic": 0.15,
+      "aquarius": 0.34
+    },
+    {
+      "from": "USDC",
+      "to": "EURC",
+      "amount": 50000,
+      "classic": 0.7,
+      "aquarius": 15.93
+    },
+    {
+      "from": "USDC",
+      "to": "EURC",
+      "amount": 100000,
+      "classic": 37.03,
+      "aquarius": 27.48
+    },
+    {
+      "from": "USDC",
+      "to": "EURC",
+      "amount": 250000,
+      "classic": 96.15,
+      "aquarius": 48.64
+    },
+    {
+      "from": "EURC",
+      "to": "USDC",
+      "amount": 1000,
+      "classic": 0.07,
+      "aquarius": 0.51
+    },
+    {
+      "from": "EURC",
+      "to": "USDC",
+      "amount": 10000,
+      "classic": 0.11,
+      "aquarius": 0.9
+    },
+    {
+      "from": "EURC",
+      "to": "USDC",
+      "amount": 50000,
+      "classic": 0.31,
+      "aquarius": 17.3
+    },
+    {
+      "from": "EURC",
+      "to": "USDC",
+      "amount": 100000,
+      "classic": 25.45,
+      "aquarius": 29.2
+    },
+    {
+      "from": "EURC",
+      "to": "USDC",
+      "amount": 250000,
+      "classic": 70.01,
+      "aquarius": 50.54
+    }
+  ]
+}
