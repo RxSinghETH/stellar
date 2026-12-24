@@ -29,6 +29,17 @@ jobs:
         working-directory: contracts
       - name: The reference model still gives the committed answers
         run: python3 tools/make_vectors.py && git diff --exit-code contracts/midfix/src/vectors.txt
+  planted-bugs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+      - run: cargo test -p midfix --no-run
+        working-directory: contracts
+      - run: python3 tools/plant_bugs.py
   web:
     runs-on: ubuntu-latest
     steps:
@@ -38,5 +49,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run check
       - run: npm test
       - run: npm run build
