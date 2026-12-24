@@ -10,6 +10,9 @@ price. A bidder or the funded reserve delivers what is missing, for at most 0.2%
 
 It is for payroll and remittance teams that must land an exact amount in the other currency.
 
+**[Watch the demo](docs/midfix-demo.mp4)**, two minutes with captions and no sound. It is one real batch on testnet, from order to payout.
+Waiting is sped up, and marked where it is.
+
 > Runs on Stellar testnet with test tokens. Not audited. Built for Stellar Hacks: Full Orbit, December 2026.
 
 ## Try it
