@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import {
   batchLabelAt,
+  type Config,
   connect,
   type Desk,
   inTurn,
@@ -9,7 +10,10 @@ import {
   otherSide,
   type Side,
   Status,
+  secondsToClose,
   sendOk,
+  sleep,
+  unixTime,
 } from "../../../../sdk/src/index.ts";
 import { useActivity } from "../../hooks/use-activity.ts";
 import { type DeskView, type LabelledBatch, useDesk } from "../../hooks/use-desk.ts";
@@ -29,6 +33,20 @@ interface NewOrder {
   want: bigint;
   maxPay: bigint;
   to?: string;
+}
+
+/**
+ * Seconds an order needs to reach the ledger. An order prepared for one batch cannot land in the next, because a Stellar
+ * transaction names the records it will touch in advance.
+ */
+const ORDER_TIME = 12;
+
+async function waitForRoom(terms: Config, say: (step: string) => void) {
+  const left = secondsToClose(unixTime(), terms);
+  if (left >= ORDER_TIME) return;
+  say("This batch is closing. Waiting for the next");
+  // The ledger's clock runs a few seconds behind ours.
+  await sleep((left + 6) * 1000);
 }
 
 /** How long a finished batch stays on screen, in seconds. */
@@ -71,6 +89,7 @@ export function Convert() {
           say("Checking the practice price");
           await alignPracticePrice(desk, price, terms.period, key);
         }
+        await waitForRoom(terms, say);
         say("Sending the order");
         const { side, want, maxPay, to = key.publicKey() } = order;
         const { result, hash } = await sendOk(

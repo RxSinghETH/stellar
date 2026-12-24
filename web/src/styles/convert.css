@@ -20,6 +20,7 @@
 
 .order {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -157,6 +158,7 @@
 
 .problem {
   color: var(--bad);
+  overflow-wrap: anywhere;
 }
 
 .problem:empty {

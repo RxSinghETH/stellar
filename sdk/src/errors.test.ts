@@ -12,6 +12,13 @@ test("explains a lost connection", () => {
   assert.match(explainError(new TypeError("Failed to fetch")), /did not answer/);
 });
 
+test("says that nothing moved when the network refuses a transaction, without showing its hash", () => {
+  assert.match(
+    explainError(new Error("The network refused the transaction (FAILED): af7ec526")),
+    /^[^0-9]*No money moved/,
+  );
+});
+
 test("shows only the first line of an error it does not know", () => {
   assert.equal(explainError("something odd\nwith a stack"), "something odd");
 });
