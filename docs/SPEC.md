@@ -33,7 +33,7 @@ who pays, and a `to` address that receives. The owner deposits `max_pay` when pl
 
 ## Batches
 
-The oracle publishes one price per `period` (300 s), labelled with a multiple of `period`. A batch is named by the
+The oracle publishes one price per `period`, which the desk takes from the oracle (300 s at Reflector), labelled with a multiple of `period`. A batch is named by the
 label `T` of the price it will settle at. It accepts orders while `T - period - lead <= now < T - lead`.
 So the price it settles at does not exist while orders can still arrive.
 
@@ -66,7 +66,7 @@ Anyone may call it once `now >= T`.
 ## The auction
 
 For `auction_secs`, anyone may deliver the whole remainder `R` and receive `C(s)`, where `s` rises in a straight line
-from 0 to `S`. The first taker wins. Afterwards anyone may call `settle`, and the reserve delivers `R` for `C(S)`.
+from 0 to `S`, in whole parts per million. The first taker wins. Afterwards anyone may call `settle`, and the reserve delivers `R` for `C(S)`.
 
 ## Payouts
 

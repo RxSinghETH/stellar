@@ -11,6 +11,8 @@ pub const PPM: i128 = 1_000_000;
 /// The largest `want` of one order, in token units (100 million tokens). Together with the price range it keeps
 /// every product below i128, with 32 orders in a batch.
 pub const MAX_WANT: i128 = 1_000_000_000_000_000;
+/// The largest `max_pay`: a full-size order at the most extreme price, with the highest spread and fee.
+pub const MAX_MAX_PAY: i128 = MAX_WANT * 111;
 pub const MIN_PRICE: i128 = D / 100;
 pub const MAX_PRICE: i128 = D * 10;
 
@@ -40,7 +42,7 @@ pub fn max_pay_for(budget: i128, standby_ppm: i128) -> i128 {
     ceil_div(budget * PPM, PPM - standby_ppm)
 }
 
-/// The auction's spread after `elapsed` of `duration` seconds.
+/// The auction's spread after `elapsed` of `duration` seconds, rounded down to a whole part per million.
 pub fn auction_spread(elapsed: u64, duration: u64, spread_ppm: i128) -> i128 {
     if elapsed >= duration {
         spread_ppm

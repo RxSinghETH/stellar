@@ -10,14 +10,14 @@ extern crate std;
 #[cfg(test)]
 mod test;
 
-use math::{auction_spread, bound, cost, euros_short, max_pay_for, standby_fee, MAX_WANT, PPM};
+use math::{auction_spread, bound, cost, euros_short, max_pay_for, standby_fee, MAX_MAX_PAY, MAX_WANT, PPM};
 use soroban_sdk::{
     contract, contractevent, contractimpl, contracttype, panic_with_error, token::TokenClient, vec, Address, Env, Vec,
 };
 pub use types::{Batch, Config, Error, Order, Outcome, Quote, Reserve, Side, Status};
 
 const DAY: u32 = 17_280;
-/// Batches live 120 days after their last change. An archived batch can be restored, not lost.
+/// Batches live at least 119 days after their last change. An archived batch can be restored, not lost.
 const KEEP: u32 = 120 * DAY;
 const RECENT: u32 = 24;
 
@@ -103,8 +103,8 @@ impl Midfix {
             && config.max_move_ppm <= 200_000
             && config.period > 0
             && config.lead < config.period
-            && config.grace >= config.period
-            && config.auction_secs > 0
+            && (config.period..=86_400).contains(&config.grace)
+            && (1..=3_600).contains(&config.auction_secs)
             && (1..=32).contains(&config.max_orders)
             && config.min_want > 0
             && config.min_want <= MAX_WANT
@@ -139,7 +139,7 @@ impl Midfix {
         if owner == me || to == me {
             return Err(Error::BadAddress);
         }
-        if want < config.min_want || want > MAX_WANT || max_pay <= 0 || max_pay > MAX_WANT * 100 {
+        if want < config.min_want || want > MAX_WANT || max_pay <= 0 || max_pay > MAX_MAX_PAY {
             return Err(Error::BadAmount);
         }
         let price = oracle::latest(&env, &config).ok_or(Error::NoPrice)?.price;
@@ -370,7 +370,7 @@ impl Midfix {
         let mut reserve = reserve(&env);
         reserve.credit(side, amount);
         save_reserve(&env, &reserve);
-        token(&env, &config, side).transfer(&config.reserve, &env.current_contract_address(), &amount);
+        token(&env, &config, side).transfer(&config.reserve, env.current_contract_address(), &amount);
         ReserveMoved { side, amount }.publish(&env);
         Ok(())
     }

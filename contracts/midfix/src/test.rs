@@ -1,4 +1,4 @@
-use crate::math::{ceil_div, cost, max_pay_for, standby_fee, D, PPM};
+use crate::math::{ceil_div, cost, max_pay_for, standby_fee, D, MAX_PRICE, MAX_WANT, MIN_PRICE, PPM};
 use crate::{Config, Error, Midfix, MidfixClient, Side, Status};
 use mock_oracle::{MockOracle, MockOracleClient};
 use proptest::prelude::*;
@@ -516,17 +516,49 @@ fn only_the_right_person_can_move_their_money() {
 
 #[test]
 fn a_bad_configuration_is_refused() {
-    let bad: [fn(&mut Config); 7] = [
+    let bad: [fn(&mut Config); 11] = [
         |c| c.eur = c.usd.clone(),
         |c| c.period = 60, // not the oracle's
         |c| c.lead = c.period,
         |c| c.grace = 0,
+        |c| c.grace = u64::MAX,
+        |c| c.auction_secs = 0,
+        |c| c.auction_secs = u64::MAX,
+        |c| c.standby_ppm = 50_001,
         |c| c.max_orders = 33,
         |c| c.min_want = 0,
         |c| c.spread_ppm = 50_001,
     ];
     for change in bad {
         assert!(std::panic::catch_unwind(|| Desk::with(change)).is_err());
+    }
+}
+
+/// The largest orders at both ends of the price range settle without overflow, on the dearest allowed terms.
+#[test]
+fn the_extremes_settle() {
+    for price in [MIN_PRICE, MAX_PRICE] {
+        for side in [Side::Eur, Side::Usd] {
+            let d = Desk::with(|c| {
+                c.spread_ppm = 50_000;
+                c.standby_ppm = 50_000;
+            });
+            d.mint(side, &d.reserve, 32 * MAX_WANT);
+            d.desk.deposit(&side, &(32 * MAX_WANT));
+            d.oracle.set(&price, &T0);
+            let label = T0 + PERIOD;
+            for _ in 0..32 {
+                d.place(side, MAX_WANT, d.desk.quote(&side, &MAX_WANT).least_max_pay);
+            }
+            d.publish(label, price);
+            assert_eq!(d.desk.clear(&label), Status::Auction);
+            d.at(label + 25 + AUCTION);
+            d.desk.settle(&label);
+            d.pay_all(label);
+            let r = d.desk.reserve();
+            assert_eq!(r.eur_free, d.balance(Side::Eur, &d.desk.address));
+            assert_eq!(r.usd_free, d.balance(Side::Usd, &d.desk.address));
+        }
     }
 }
 
