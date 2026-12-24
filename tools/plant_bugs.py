@@ -1,5 +1,7 @@
 """Tests the tests: plants one bug at a time in a copy of the contract and checks that the suite notices.
 
+The random sequences are switched off here, so every bug must be caught by a fixed test and not by luck.
+
 Run: python3 tools/plant_bugs.py. Run the tests once first, then this takes about a minute. Never touches the real source.
 """
 import concurrent.futures as cf
@@ -46,7 +48,7 @@ def plant(worker, folder):
             continue
         path.write_text(original.replace(code, broken, 1))
         run = subprocess.run(["cargo", "test", "-p", "midfix"], cwd=copy, capture_output=True, text=True,
-                             env=dict(os.environ, PROPTEST_CASES="1500"))
+                             env=dict(os.environ, SEQUENCES="1"))
         failed = [line.split()[1].removeprefix("test::") for line in run.stdout.splitlines()
                   if line.startswith("test ") and line.endswith("FAILED")]
         if failed:

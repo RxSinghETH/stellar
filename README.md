@@ -89,7 +89,7 @@ All addresses are in [deployments/testnet.json](deployments/testnet.json). The d
 
 | Check | Where |
 |---|---|
-| 31 contract tests: every rule, every refusal, who may call what, and the largest amounts at both ends of the price range | [test.rs](contracts/midfix/src/test.rs) |
+| 32 contract tests: every rule, every refusal, who may call what, and the largest amounts at both ends of the price range | [test.rs](contracts/midfix/src/test.rs) |
 | 6,000 random sequences of orders, prices, outages, fills and withdrawals. After **every step** the desk must hold exactly what it owes, to the last unit | `random_sequences` in the same file. `SEQUENCES=12000` searches 48,000, which also passes |
 | 400 batches compared with a second implementation, written from the spec alone by a different AI model | [reference.py](tools/reference.py), [vectors.txt](contracts/midfix/src/vectors.txt) |
 | 14 bugs planted on purpose, to test the tests. Some got through at first, which led to better tests. All 14 are now caught | `python3 tools/plant_bugs.py`, [source](tools/plant_bugs.py) |
@@ -99,8 +99,8 @@ All addresses are in [deployments/testnet.json](deployments/testnet.json). The d
 cargo test --manifest-path contracts/Cargo.toml
 ```
 
-A longer random search once broke a rule about one run in several: a payment came out a few ten-millionths under the mid
-price. The money was exact, but the rule was wrong about rounding. The exact limit is now in the spec and has its own test.
+A longer random search found a payment a few ten-millionths under the mid price, which the rules did not allow. The money
+was exact, but the rule was wrong about rounding. The exact limit is now in the spec and has its own test.
 
 Testing on a real network paid off too: two orders in the same few seconds used to collide, because a Stellar transaction
 declares its size before it runs. The client now leaves room for a full batch (`leaveRoom` in

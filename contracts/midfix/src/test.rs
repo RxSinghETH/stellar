@@ -375,6 +375,20 @@ fn clearing_waits_for_the_exact_price() {
     assert_eq!(d.desk.batch(&label).unwrap().price, P + D / 1000);
 }
 
+/// Even an oracle that publishes ahead of time cannot make a batch settle before its moment.
+#[test]
+fn a_price_from_the_future_is_not_used() {
+    let d = Desk::new();
+    let (label, ..) = d.place(Side::Eur, 10 * ONE, 11 * ONE);
+    d.oracle.set(&P, &label);
+    for early in [59, 30, 1] {
+        d.at(label - early);
+        assert_eq!(d.desk.try_clear(&label), Err(Ok(Error::NotYet)));
+    }
+    d.at(label);
+    assert_eq!(d.desk.clear(&label), Status::Auction);
+}
+
 #[test]
 fn a_missing_or_broken_or_wild_price_refunds_everything() {
     for case in 0..6 {
