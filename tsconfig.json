@@ -3,11 +3,7 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": [
-      "ES2023",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -16,14 +12,8 @@
     "verbatimModuleSyntax": true,
     "noUnusedLocals": true,
     "resolveJsonModule": true,
-    "types": [
-      "node",
-      "vite/client"
-    ],
+    "types": ["node", "vite/client"],
     "jsx": "react-jsx"
   },
-  "include": [
-    "scripts",
-    "web"
-  ]
+  "include": ["sdk", "scripts", "web"]
 }

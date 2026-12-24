@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isAddress } from "./accounts.ts";
+import { explainError } from "./errors.ts";
+
+test("explains a contract error by its number", () => {
+  const error = new Error('Transaction simulation failed: "HostError: Error(Contract, #7)"');
+  assert.match(explainError(error), /batch is full/);
+});
+
+test("explains a lost connection", () => {
+  assert.match(explainError(new TypeError("Failed to fetch")), /did not answer/);
+});
+
+test("shows only the first line of an error it does not know", () => {
+  assert.equal(explainError("something odd\nwith a stack"), "something odd");
+});
+
+test("knows an address from a typo", () => {
+  assert.ok(isAddress("GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"));
+  assert.ok(isAddress("CBF3B5ULBSPIW3I74XEWFABGOTGJQYB24HNNOIOS75TPGMAUPHGVNFZH"));
+  for (const text of ["", "hello", "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVM"]) {
+    assert.ok(!isAddress(text), text);
+  }
+});
