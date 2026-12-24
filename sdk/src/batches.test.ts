@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { batchLabelAt, isPaidOut, nextStep, nextUnpaid, phaseOf, secondsToClose, totalsOf } from "./batches.ts";
+import { batchLabelAt, isPaidOut, nextStep, nextUnpaid, phaseOf, totalsOf } from "./batches.ts";
 import { PRICE_SCALE } from "./pricing.ts";
 import { type Batch, type Config, type Order, Side, Status } from "./types.ts";
 
@@ -268,11 +268,4 @@ test("The next unpaid order is found after the ones already tried, going around 
 
 test("A batch with nothing left to pay has no next unpaid order.", () => {
   assert.equal(nextUnpaid(batch({ status: Status.Done, orders: [paidOrder()] }), 3), undefined);
-});
-
-test("The time to close counts down to the lead time and then starts over with the next batch.", () => {
-  assert.deepEqual(
-    [0, 89, 90, 91].map((time) => secondsToClose(time, terms)),
-    [90, 1, 100, 99],
-  );
 });

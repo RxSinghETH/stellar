@@ -6,6 +6,7 @@ export * from "./errors.ts";
 export * from "./history.ts";
 export * from "./network.ts";
 export * from "./order-draft.ts";
+export * from "./orders.ts";
 export * from "./pricing.ts";
 export * from "./transactions.ts";
 export * from "./types.ts";

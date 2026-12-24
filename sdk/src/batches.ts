@@ -7,11 +7,6 @@ export function batchLabelAt(time: number, terms: Pick<Config, "period" | "lead"
   return (Math.floor((time + Number(terms.lead)) / period) + 1) * period;
 }
 
-/** How long the batch that takes orders now stays open, in seconds. */
-export function secondsToClose(time: number, terms: Pick<Config, "period" | "lead">): number {
-  return batchLabelAt(time, terms) - Number(terms.lead) - time;
-}
-
 export type Phase = "ordering" | "waiting" | "auction" | "delivering" | "delivered" | "refunding" | "refunded";
 
 /** A finished batch can still owe tokens to its customers. */

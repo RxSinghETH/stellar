@@ -110,7 +110,7 @@ I searched the public descriptions of 867 hackathon entries on 24 December and f
 | [32 contract tests](contracts/midfix/src/test.rs), 4 of them random | 6,000 sequences of orders, outages, bids and withdrawals. After every step the desk holds exactly what it owes |
 | [A second implementation](tools/reference.py) of the pricing, written from the spec by a different AI model | Agrees with the contract and the TypeScript on 400 batches |
 | [Planted bugs](tools/plant_bugs.py), to test the tests | 14 of 14 are caught by fixed tests, with the random ones switched off |
-| [80 unit tests](sdk/src) of the shared TypeScript | Pricing, batch phases, order checks, amounts |
+| [79 unit tests](sdk/src) of the shared TypeScript | Pricing, batch phases, order checks, amounts |
 | [A full batch](scripts/stress.ts) of 32 orders from 8 accounts at once | [Settled on testnet](https://stellar.expert/explorer/testnet/tx/707840815a4772c5c462093ff04ca3a7bb907975afdf749f3921a1df904fb71e) |
 
 ```bash

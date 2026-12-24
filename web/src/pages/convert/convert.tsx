@@ -1,19 +1,16 @@
 import { useCallback, useState } from "react";
 import {
   batchLabelAt,
-  type Config,
   connect,
   type Desk,
   inTurn,
   isPaidOut,
   leastMaxPay,
   otherSide,
+  placeOrder,
   type Side,
   Status,
-  secondsToClose,
   sendOk,
-  sleep,
-  unixTime,
 } from "../../../../sdk/src/index.ts";
 import { useActivity } from "../../hooks/use-activity.ts";
 import { type DeskView, type LabelledBatch, useDesk } from "../../hooks/use-desk.ts";
@@ -28,25 +25,11 @@ import { BatchStage } from "./batch-stage.tsx";
 import { DeskPicker } from "./desk-picker.tsx";
 import { OrderForm } from "./order-form.tsx";
 
-interface NewOrder {
+interface OrderRequest {
   side: Side;
   want: bigint;
   maxPay: bigint;
   to?: string;
-}
-
-/**
- * Seconds an order needs to reach the ledger. An order prepared for one batch cannot land in the next, because a Stellar
- * transaction names the records it will touch in advance.
- */
-const ORDER_TIME = 12;
-
-async function waitForRoom(terms: Config, say: (step: string) => void) {
-  const left = secondsToClose(unixTime(), terms);
-  if (left >= ORDER_TIME) return;
-  say("This batch is closing. Waiting for the next");
-  // The ledger's clock runs a few seconds behind ours.
-  await sleep((left + 6) * 1000);
 }
 
 /** How long a finished batch stays on screen, in seconds. */
@@ -75,7 +58,7 @@ export function Convert() {
 
   const { id: deskId } = DESKS[deskName];
 
-  const placeOrder = (role: Role, order: NewOrder) =>
+  const order = (role: Role, request: OrderRequest) =>
     activity.run(async (say) => {
       const { price, terms } = view ?? {};
       if (!price || !terms) throw new Error("The price feed has no recent price. Try again in a few minutes.");
@@ -89,21 +72,23 @@ export function Convert() {
           say("Checking the practice price");
           await alignPracticePrice(desk, price, terms.period, key);
         }
-        await waitForRoom(terms, say);
         say("Sending the order");
-        const { side, want, maxPay, to = key.publicKey() } = order;
-        const { result, hash } = await sendOk(
-          await desk.place({ owner: key.publicKey(), to, side, want, max_pay: maxPay }),
+        const { side, want, maxPay, to = key.publicKey() } = request;
+        const placed = await placeOrder(desk, { owner: key.publicKey(), to, side, want, maxPay }, terms, () =>
+          say("This batch is closing. Waiting for the next"),
         );
         const who = role === "you" ? "You" : "The other business";
-        return { text: `${who} ordered ${received(want, side)} for the ${clockTime(Number(result[0]))} batch`, hash };
+        return {
+          text: `${who} ordered ${received(want, side)} for the ${clockTime(placed.batch)} batch`,
+          hash: placed.hash,
+        };
       });
     });
 
   const playOther = (side: Side, want: bigint) => {
     if (!view?.price) return;
     const least = leastMaxPay(side, want, view.price, view.terms);
-    void placeOrder("other", { side, want, maxPay: least + least / 100n });
+    void order("other", { side, want, maxPay: least + least / 100n });
   };
 
   const bid = (target: LabelledBatch) =>
@@ -132,7 +117,7 @@ export function Convert() {
         </p>
       )}
       <div className="workbench">
-        <OrderForm view={view} session={session} activity={activity} onPlace={(order) => placeOrder("you", order)} />
+        <OrderForm view={view} session={session} activity={activity} onPlace={(request) => order("you", request)} />
         <BatchStage
           desk={deskName}
           view={view}

@@ -2,7 +2,7 @@
 //   node scripts/stress.ts
 import assert from "node:assert/strict";
 import { createAccount, explorerLink, mint, Side, Status, sendOk, TOKEN } from "../sdk/src/index.ts";
-import { AUCTION, deployPrivateDesk, PRICE, placeOrder, tokenOf, waitUntil } from "./lib/private-desk.ts";
+import { AUCTION, deployPrivateDesk, order, PRICE, tokenOf, waitUntil } from "./lib/private-desk.ts";
 
 const PERIOD = 150;
 const OWNERS = 8;
@@ -25,8 +25,8 @@ await Promise.all(
   owners.map(async (key, owner) => {
     for (let i = 0; i < ORDERS_EACH; i++) {
       const side = (owner + i) % 3 === 0 ? Side.Usd : Side.Eur;
-      const order = await placeOrder(desk.id, key, { side, want: WANT, maxPay: MAX_PAY, to: key.publicKey() });
-      assert.equal(order.batch, label);
+      const placed = await order(desk.id, key, { side, want: WANT, maxPay: MAX_PAY, to: key.publicKey() });
+      assert.equal(placed.batch, label);
     }
   }),
 );

@@ -7,12 +7,13 @@ import {
   type Desk,
   deployContract,
   mint,
+  type NewOrder,
   otherSide,
   PRICE_SCALE,
   type PracticeOracle,
+  placeOrder,
   Side,
   send,
-  sendOk,
   sleep,
   unixTime,
 } from "../../sdk/src/index.ts";
@@ -64,21 +65,13 @@ export async function createCustomer(side: Side, maxPay: bigint) {
   await mint(tokenOf(otherSide(side)), key.publicKey(), maxPay, key);
   return {
     address: key.publicKey(),
-    place: (desk: string, want: bigint, to: string) => placeOrder(desk, key, { side, want, maxPay, to }),
+    place: (desk: string, want: bigint, to: string) => order(desk, key, { side, want, maxPay, to }),
   };
 }
 
-export async function placeOrder(
-  desk: string,
-  key: Keypair,
-  order: { side: Side; want: bigint; maxPay: bigint; to: string },
-) {
+export async function order(desk: string, key: Keypair, request: Omit<NewOrder, "owner">) {
   const client = await connect<Desk>(desk, key);
-  const { side, want, maxPay, to } = order;
-  const { result, hash } = await sendOk(
-    await client.place({ owner: key.publicKey(), to, side, want, max_pay: maxPay }),
-  );
-  return { batch: Number(result[0]), index: Number(result[1]), hash };
+  return placeOrder(client, { owner: key.publicKey(), ...request }, { lead: BigInt(LEAD) });
 }
 
 export async function waitUntil(time: number) {
