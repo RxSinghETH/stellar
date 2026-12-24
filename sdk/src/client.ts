@@ -36,18 +36,31 @@ export interface PracticeOracle {
 
 export type Client<T> = contract.Client & T;
 
-export const signerOptions = (key: Keypair) => ({
-  publicKey: key.publicKey(),
-  ...contract.basicNodeSigner(key, PASSPHRASE),
+/** An account whose key we never see. Its owner approves each transaction in a wallet. */
+export interface Wallet {
+  publicKey(): string;
+  signTransaction: contract.SignTransaction;
+}
+
+/** Whoever sends a transaction: a key held here, or a wallet. */
+export type Signer = Keypair | Wallet;
+
+export const isWallet = (signer: Signer): signer is Wallet => "signTransaction" in signer;
+
+export const signerOptions = (signer: Signer) => ({
+  publicKey: signer.publicKey(),
+  signTransaction: isWallet(signer)
+    ? signer.signTransaction
+    : contract.basicNodeSigner(signer, PASSPHRASE).signTransaction,
 });
 
-/** Opens a contract to send transactions as `key`. */
-export function connect<T>(contractId: string, key: Keypair): Promise<Client<T>> {
+/** Opens a contract to send transactions as `signer`. */
+export function connect<T>(contractId: string, signer: Signer): Promise<Client<T>> {
   return contract.Client.from<T>({
     contractId,
     rpcUrl: RPC_URL,
     networkPassphrase: PASSPHRASE,
-    ...signerOptions(key),
+    ...signerOptions(signer),
   });
 }
 

@@ -3,19 +3,23 @@ import { checkOrder, isAddress, type OrderDraft, otherSide, Side } from "../../.
 import type { Activity } from "../../hooks/use-activity.ts";
 import type { DeskView } from "../../hooks/use-desk.ts";
 import type { Session } from "../../hooks/use-session.ts";
-import { paid, received, unitOf } from "../../lib/format.ts";
+import { paid, unitOf } from "../../lib/format.ts";
+import { AccountRow } from "./account-row.tsx";
 import { AmountField } from "./amount-field.tsx";
 
 interface Props {
   view: DeskView | undefined;
   session: Session;
   activity: Activity;
+  /** True while the visitor has an unfinished batch. */
+  locked: boolean;
+  onConnect: () => void;
   onPlace: (order: { side: Side; want: bigint; maxPay: bigint; to?: string }) => Promise<boolean>;
 }
 
 const EMPTY: OrderDraft = { side: Side.Eur, want: "10,000", maxPay: undefined, to: "" };
 
-export function OrderForm({ view, session, activity, onPlace }: Props) {
+export function OrderForm({ view, session, activity, locked, onConnect, onPlace }: Props) {
   const [draft, setDraft] = useState(EMPTY);
   // A new amount or side makes the old limit meaningless, so the suggestion returns.
   const change = (part: Partial<OrderDraft>) => setDraft((old) => ({ ...old, maxPay: undefined, ...part }));
@@ -91,11 +95,8 @@ export function OrderForm({ view, session, activity, onPlace }: Props) {
       <p className="problem" role="alert">
         {order.problem ?? activity.error}
       </p>
-      <p className="fine">
-        {session.holdings
-          ? `Your test account holds ${received(session.holdings[Side.Eur], Side.Eur)} and ${received(session.holdings[Side.Usd], Side.Usd)}. You get back what you do not spend.`
-          : "No wallet needed. Your first order opens a test account in this browser and fills it."}
-      </p>
+      <p className="fine">You get back what you do not spend.</p>
+      <AccountRow session={session} locked={locked || activity.running !== undefined} onConnect={onConnect} />
     </form>
   );
 }

@@ -1,21 +1,39 @@
 import { Address, Keypair } from "@stellar/stellar-sdk";
 import { connect, reader, type TestToken } from "./client.ts";
-import { FRIENDBOT_URL, sleep } from "./network.ts";
+import { FRIENDBOT_URL, server, sleep } from "./network.ts";
 import { TOKEN } from "./pricing.ts";
 import { send } from "./transactions.ts";
 
 /** The most the test token mints in one call. */
 const MINT_LIMIT = 1_000_000n * TOKEN;
 
-/** Creates a testnet account with free test XLM for fees. */
-export async function createAccount(): Promise<Keypair> {
-  const key = Keypair.random();
+/** Opens `address` on testnet with free test XLM for fees. */
+async function askFaucet(address: string) {
   for (let attempt = 1; attempt <= 5; attempt++) {
-    const response = await fetch(`${FRIENDBOT_URL}/?addr=${key.publicKey()}`).catch(() => undefined);
-    if (response?.ok) return key;
+    const response = await fetch(`${FRIENDBOT_URL}/?addr=${address}`).catch(() => undefined);
+    if (response?.ok) return;
     await sleep(2000 * attempt);
   }
   throw new Error("The testnet faucet did not answer. Try again in a minute.");
+}
+
+/** Creates a testnet account that can pay fees. */
+export async function createAccount(): Promise<Keypair> {
+  const key = Keypair.random();
+  await askFaucet(key.publicKey());
+  return key;
+}
+
+/** Makes sure an address somebody else made exists on testnet. */
+export async function openAddress(address: string) {
+  const exists = await server.getAccount(address).then(
+    () => true,
+    (reason) => {
+      if (/not found/i.test(String(reason))) return false;
+      throw reason;
+    },
+  );
+  if (!exists) await askFaucet(address);
 }
 
 export async function mint(token: string, to: string, amount: bigint, payer: Keypair) {

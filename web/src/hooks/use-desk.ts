@@ -34,6 +34,17 @@ async function readPrice() {
   return { price, priceTime: Number(price_time) };
 }
 
+const knownTerms = new Map<DeskName, Config>();
+
+/** A desk's terms are fixed when it is deployed, so they are read from the network only once. */
+export async function readTerms(name: DeskName): Promise<Config> {
+  const known = knownTerms.get(name);
+  if (known) return known;
+  const { result } = await (await reader<Desk>(DESKS[name].id)).config();
+  knownTerms.set(name, result);
+  return result;
+}
+
 /** Finished batches never change, so each is read from the network only once. */
 const finished = new Map<string, LabelledBatch>();
 
@@ -52,14 +63,14 @@ export async function readDesk(name: DeskName): Promise<DeskView> {
   const { id } = DESKS[name];
   const desk = await reader<Desk>(id);
   const [terms, reserve, recent, price] = await Promise.all([
-    desk.config(),
+    readTerms(name),
     desk.reserve(),
     desk.recent(),
     readPrice(),
   ]);
   const batches = await Promise.all(recent.result.toReversed().map((label) => readBatch(id, label)));
   return {
-    terms: terms.result,
+    terms,
     reserve: reserve.result,
     batches: batches.filter((batch) => batch !== undefined),
     ...price,

@@ -7,8 +7,8 @@ import {
   scValToNative,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
-import { signerOptions } from "./client.ts";
-import { PASSPHRASE, RPC_URL, server } from "./network.ts";
+import { type Signer, signerOptions } from "./client.ts";
+import { PASSPHRASE, RPC_URL, server, unixTime } from "./network.ts";
 
 export interface Sent<T> {
   result: T;
@@ -43,8 +43,8 @@ const queues = new Map<string, Promise<unknown>>();
  * Runs `work` after everything already queued for this account. An account's transactions are numbered in order, so two
  * that are prepared at the same time get the same number and one is refused.
  */
-export function inTurn<T>(key: Keypair, work: () => Promise<T>): Promise<T> {
-  const account = key.publicKey();
+export function inTurn<T>(signer: Signer, work: () => Promise<T>): Promise<T> {
+  const account = signer.publicKey();
   const turn = (queues.get(account) ?? Promise.resolve()).then(work, work);
   queues.set(account, turn);
   return turn;
@@ -57,10 +57,29 @@ export function contractError(tx: contract.AssembledTransaction<unknown>): numbe
   return code === undefined ? undefined : Number(code);
 }
 
-/** Signs, sends and waits for the ledger. Throws if the contract or the network refuses. */
-export async function send<T>(tx: contract.AssembledTransaction<T>): Promise<Sent<T>> {
+/** How long to look for a transaction after its last valid second. The ledger's clock runs behind ours. */
+const LATE_ANSWER = 20;
+
+/**
+ * Signs, sends and waits for the ledger. Throws if the contract or the network refuses. No ledger later than
+ * `lastSecond` can include the transaction.
+ */
+export async function send<T>(tx: contract.AssembledTransaction<T>, lastSecond?: number): Promise<Sent<T>> {
   leaveRoomForOtherOrders(tx);
-  const sent = await tx.signAndSend({ force: true });
+  // `sign` rebuilds the transaction, and this sets the last second it is valid.
+  if (lastSecond !== undefined) tx.options.timeoutInSeconds = lastSecond - unixTime();
+  await tx.sign({ force: true });
+  if (lastSecond !== undefined) {
+    // Approving in a wallet can take a while.
+    const left = lastSecond - unixTime();
+    if (left <= 0) throw new Error("The batch closed before the order was approved. Nothing was sent. Order again.");
+    tx.options.timeoutInSeconds = left + LATE_ANSWER;
+  }
+  const sent = await tx.send().catch((reason) => {
+    if (reason instanceof contract.SentTransaction.Errors.SendFailed) throw reason;
+    // The answer got lost, not necessarily the transaction.
+    throw new Error("The network did not confirm this. Look at the batch before you try again.");
+  });
   const hash = sent.sendTransactionResponse?.hash ?? "";
   const status = sent.getTransactionResponse?.status ?? sent.sendTransactionResponse?.status;
   if (status !== rpc.Api.GetTransactionStatus.SUCCESS) {
@@ -70,8 +89,11 @@ export async function send<T>(tx: contract.AssembledTransaction<T>): Promise<Sen
 }
 
 /** Like `send`, for calls that return a Result: gives the value, or throws the contract's error. */
-export async function sendOk<T>(tx: contract.AssembledTransaction<contract.Result<T>>): Promise<Sent<T>> {
-  const { result, hash } = await send(tx);
+export async function sendOk<T>(
+  tx: contract.AssembledTransaction<contract.Result<T>>,
+  lastSecond?: number,
+): Promise<Sent<T>> {
+  const { result, hash } = await send(tx, lastSecond);
   return { result: result.unwrap(), hash };
 }
 

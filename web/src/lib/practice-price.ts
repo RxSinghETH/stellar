@@ -1,11 +1,11 @@
 // The practice desk's price feed can be set by anyone. The page copies Reflector's price there when it is needed.
 import type { Keypair } from "@stellar/stellar-sdk";
 import {
-  type Client,
   connect,
   type Desk,
   PPM,
   type PracticeOracle,
+  reader,
   Side,
   send,
   TOKEN,
@@ -27,7 +27,8 @@ function isClose(a: bigint, b: bigint): boolean {
 }
 
 /** Makes sure the practice desk has a fresh price, and that nobody has left a wrong one there. */
-export async function alignPracticePrice(desk: Client<Desk>, price: bigint, period: bigint, key: Keypair) {
+export async function alignPracticePrice(price: bigint, period: bigint, key: Keypair) {
+  const desk = await reader<Desk>(DESKS.practice.id);
   const { result } = await desk.quote({ side: Side.Eur, want: 100n * TOKEN });
   if (result.isOk() && isClose(result.unwrap().price, price)) return;
   const newestLabel = Math.floor(unixTime() / Number(period)) * Number(period);

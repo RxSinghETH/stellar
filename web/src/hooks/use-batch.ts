@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { type Config, type Desk, isPaidOut, reader } from "../../../sdk/src/index.ts";
+import { type Config, isPaidOut } from "../../../sdk/src/index.ts";
 import { DESKS, type DeskName } from "../lib/desks.ts";
-import { type LabelledBatch, readBatch } from "./use-desk.ts";
+import { type LabelledBatch, readBatch, readTerms } from "./use-desk.ts";
 
 const POLL = 3_000;
 
@@ -22,11 +22,9 @@ export function useBatch(name: DeskName, label: number) {
     async function poll() {
       let finished = false;
       try {
-        const { id } = DESKS[name];
-        const desk = await reader<Desk>(id);
-        const [terms, batch] = await Promise.all([desk.config(), readBatch(id, BigInt(label))]);
+        const [terms, batch] = await Promise.all([readTerms(name), readBatch(DESKS[name].id, BigInt(label))]);
         if (stopped) return;
-        setView({ terms: terms.result, batch });
+        setView({ terms, batch });
         setOffline(false);
         finished = batch !== undefined && isPaidOut(batch);
       } catch {

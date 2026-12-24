@@ -27,6 +27,9 @@ export function explainError(error: unknown): string {
   if (/failed to fetch|networkerror|network error/i.test(text)) {
     return "Stellar testnet did not answer. Check your connection and try again.";
   }
-  if (/network refused/i.test(text)) return "The network refused the transaction. No money moved. Try again.";
+  if (/user (rejected|declined)/i.test(text)) return "You declined it in your wallet. Nothing was sent.";
+  if (/tx_too_late/.test(text)) return "The batch closed before the order arrived. No money moved. Order again.";
+  if (/network refused|sending the transaction to the network failed/i.test(text))
+    return "The network refused the transaction. No money moved. Try again.";
   return text.split("\n")[0].slice(0, 200);
 }

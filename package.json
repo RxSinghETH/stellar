@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@fontsource-variable/mona-sans": "^5.3.1",
+    "@stellar/freighter-api": "^6.0.2",
     "@stellar/stellar-sdk": "^17.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

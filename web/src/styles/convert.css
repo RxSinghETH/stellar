@@ -152,6 +152,30 @@
   border-radius: 6px;
 }
 
+.account-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.account-row p {
+  display: grid;
+  line-height: 1.4;
+}
+
+.account-row span,
+.account-row .holdings {
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.account-row .holdings {
+  grid-column: 1 / -1;
+}
+
 .order ::placeholder {
   color: #646c80;
 }

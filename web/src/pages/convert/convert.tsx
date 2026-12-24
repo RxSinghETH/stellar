@@ -1,10 +1,12 @@
 import { useCallback, useState } from "react";
 import {
+  APPROVAL_TIME,
   batchLabelAt,
   connect,
   type Desk,
   inTurn,
   isPaidOut,
+  isWallet,
   leastMaxPay,
   otherSide,
   placeOrder,
@@ -15,7 +17,7 @@ import {
 import { useActivity } from "../../hooks/use-activity.ts";
 import { type DeskView, type LabelledBatch, useDesk } from "../../hooks/use-desk.ts";
 import { useNow } from "../../hooks/use-now.ts";
-import { type Role, useSession } from "../../hooks/use-session.ts";
+import { useSession } from "../../hooks/use-session.ts";
 import { useSettlement } from "../../hooks/use-settlement.ts";
 import { DESKS, type DeskName } from "../../lib/desks.ts";
 import { clockTime, received } from "../../lib/format.ts";
@@ -47,37 +49,41 @@ export function Convert() {
   const [deskName, setDeskName] = useState<DeskName>("practice");
   const { view, offline, refresh } = useDesk(deskName);
   const session = useSession();
-  const { you, account, refreshHoldings } = session;
+  const { you, visitor, other, helper, connectWallet, refreshHoldings } = session;
   const refreshAll = useCallback(() => Promise.allSettled([refresh(), refreshHoldings()]), [refresh, refreshHoldings]);
   const activity = useActivity(refreshAll);
   const now = useNow();
 
   const openLabel = view ? batchLabelAt(Math.floor(now), view.terms) : 0;
-  const batch = view && batchInFocus(view, you?.publicKey(), openLabel, now);
-  useSettlement(deskName, view, batch, you, activity.record, refreshAll);
+  const batch = view && batchInFocus(view, you, openLabel, now);
+  useSettlement(deskName, view, batch, you, helper, activity.record, refreshAll);
+  const inBatch = batch !== undefined && !isPaidOut(batch) && batch.orders.some((order) => order.owner === you);
 
   const { id: deskId } = DESKS[deskName];
 
-  const order = (role: Role, request: OrderRequest) =>
+  const order = (who: "You" | "The other business", request: OrderRequest) =>
     activity.run(async (say) => {
       const { price, terms } = view ?? {};
       if (!price || !terms) throw new Error("The price feed has no recent price. Try again in a few minutes.");
-      say(role === "you" && !you ? "Opening your test account" : "Sending the order");
-      const key = await account(role);
+      say(you ? "Preparing the order" : "Opening your test account");
+      const signer = who === "You" ? await visitor() : await other();
       // Open the other business's account early, so playing it later takes one click.
-      if (role === "you") account("other").catch(() => {});
-      return inTurn(key, async () => {
-        const desk = await connect<Desk>(deskId, key);
-        if (deskName === "practice") {
-          say("Checking the practice price");
-          await alignPracticePrice(desk, price, terms.period, key);
-        }
-        say("Sending the order");
-        const { side, want, maxPay, to = key.publicKey() } = request;
-        const placed = await placeOrder(desk, { owner: key.publicKey(), to, side, want, maxPay }, terms, () =>
-          say("This batch is closing. Waiting for the next"),
-        );
-        const who = role === "you" ? "You" : "The other business";
+      if (who === "You") other().catch(() => {});
+      if (deskName === "practice") {
+        say("Checking the practice price");
+        const key = await helper();
+        await inTurn(key, () => alignPracticePrice(price, terms.period, key));
+      }
+      return inTurn(signer, async () => {
+        const desk = await connect<Desk>(deskId, signer);
+        const owner = signer.publicKey();
+        const { side, want, maxPay, to = owner } = request;
+        const approves = isWallet(signer);
+        const placed = await placeOrder(desk, { owner, to, side, want, maxPay }, terms, {
+          approvalTime: approves ? APPROVAL_TIME : 0,
+          onWait: () => say("This batch is closing. Waiting for the next"),
+          onReady: () => say(approves ? "Approve it in Freighter" : "Sending the order"),
+        });
         return {
           text: `${who} ordered ${received(want, side)} for the ${clockTime(placed.batch)} batch`,
           hash: placed.hash,
@@ -85,16 +91,22 @@ export function Convert() {
       });
     });
 
+  const connectFreighter = () =>
+    activity.run(async (say) => {
+      await connectWallet(say);
+      return undefined;
+    });
+
   const playOther = (side: Side, want: bigint) => {
     if (!view?.price) return;
     const least = leastMaxPay(side, want, view.price, view.terms);
-    void order("other", { side, want, maxPay: least + least / 100n });
+    void order("The other business", { side, want, maxPay: least + least / 100n });
   };
 
   const bid = (target: LabelledBatch) =>
     activity.run(async (say) => {
       say("Delivering the gap");
-      const key = await account("other");
+      const key = await other();
       return inTurn(key, async () => {
         const desk = await connect<Desk>(deskId, key);
         const { result, hash } = await sendOk(
@@ -117,13 +129,20 @@ export function Convert() {
         </p>
       )}
       <div className="workbench">
-        <OrderForm view={view} session={session} activity={activity} onPlace={(request) => order("you", request)} />
+        <OrderForm
+          view={view}
+          session={session}
+          activity={activity}
+          locked={inBatch}
+          onConnect={connectFreighter}
+          onPlace={(request) => order("You", request)}
+        />
         <BatchStage
           desk={deskName}
           view={view}
           batch={batch}
           label={batch?.label ?? openLabel}
-          you={you?.publicKey()}
+          you={you}
           now={now}
           busy={activity.running !== undefined}
           onPlayOther={playOther}

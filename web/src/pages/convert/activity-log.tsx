@@ -8,8 +8,8 @@ export function ActivityLog({ entries }: { entries: Entry[] }) {
     <section className="activity">
       <h2>On chain so far</h2>
       <ol>
-        {entries.map(({ id, text, hash }) => (
-          <li key={id}>
+        {entries.map(({ text, hash }) => (
+          <li key={hash}>
             <span>{text}</span>
             <ExternalLink href={explorerLink("tx", hash)}>Transaction</ExternalLink>
           </li>

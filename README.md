@@ -14,7 +14,8 @@ It is for payroll and remittance teams that must land an exact amount in the oth
 
 ## Try it
 
-**In the browser**, with no wallet. The page opens a test account for you.
+**In the browser**, with no wallet. The page opens a test account for you. Or press *Connect Freighter*, with Freighter on
+Test Net: the page adds test money, and your wallet approves one transaction, the order.
 
 ```bash
 git clone https://github.com/RxSinghETH/stellar && cd stellar
@@ -110,7 +111,7 @@ I searched the public descriptions of 867 hackathon entries on 24 December and f
 | [32 contract tests](contracts/midfix/src/test.rs), 4 of them random | 6,000 sequences of orders, outages, bids and withdrawals. After every step the desk holds exactly what it owes |
 | [A second implementation](tools/reference.py) of the pricing, written from the spec by a different AI model | Agrees with the contract and the TypeScript on 400 batches |
 | [Planted bugs](tools/plant_bugs.py), to test the tests | 14 of 14 are caught by fixed tests, with the random ones switched off |
-| [79 unit tests](sdk/src) of the shared TypeScript | Pricing, batch phases, order checks, amounts |
+| [85 unit tests](sdk/src) of the shared TypeScript | Pricing, batch phases, order checks and timing, amounts |
 | [A full batch](scripts/stress.ts) of 32 orders from 8 accounts at once | [Settled on testnet](https://stellar.expert/explorer/testnet/tx/707840815a4772c5c462093ff04ca3a7bb907975afdf749f3921a1df904fb71e) |
 
 ```bash
@@ -133,7 +134,8 @@ python3 tools/plant_bugs.py  # planted bugs, about 1.5 minutes
   real money needs a higher minimum.
 - **Somebody must take each step.** The page does it for your own batch, and `npm run keeper` for all.
 - **The practice desk's price is set by the page.** It copies Reflector's. Anyone can set it, which is fine for practice only.
-- The app has no wallet support yet. It uses a test account in your browser.
+- **Freighter is the only wallet.** I tested the app with a stand-in that speaks Freighter's page messages and signs with a
+  test key, not yet with the extension itself.
 
 ## Where things are
 

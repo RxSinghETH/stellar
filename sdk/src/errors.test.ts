@@ -30,3 +30,9 @@ test("knows an address from a typo", () => {
     assert.ok(!isAddress(text), text);
   }
 });
+
+test("explains what can go wrong with a wallet and a closing batch", () => {
+  assert.match(explainError(new Error("The user rejected this request.")), /declined/);
+  const late = 'Sending the transaction to the network failed!\n{ "errorResult": { "result": "tx_too_late" } }';
+  assert.match(explainError(new Error(late)), /batch closed/);
+});

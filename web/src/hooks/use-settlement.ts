@@ -28,6 +28,7 @@ interface Turn {
   batch: LabelledBatch;
   terms: Config;
   price: bigint | undefined;
+  you: string;
   key: Keypair;
   /** How many steps were tried before this one. */
   attempts: number;
@@ -49,7 +50,7 @@ async function clearBatch({ name, batch, price, key }: Turn) {
 }
 
 async function takeStep(turn: Turn) {
-  const { name, batch, terms, key, attempts } = turn;
+  const { name, batch, terms, you, key, attempts } = turn;
   const label = BigInt(batch.label);
   switch (nextStep(batch, batch.label, terms, unixTime() - CLOCK_LAG)) {
     case "clear":
@@ -64,7 +65,7 @@ async function takeStep(turn: Turn) {
       if (index === undefined) return undefined;
       const desk = await connect<Desk>(DESKS[name].id, key);
       const { hash } = await sendOk(await desk.pay_out({ label, index }));
-      const isYours = batch.orders[index].owner === key.publicKey();
+      const isYours = batch.orders[index].owner === you;
       return { text: isYours ? "You were paid out" : "The other business was paid out", hash };
     }
     default:
@@ -77,7 +78,8 @@ export function useSettlement(
   name: DeskName,
   view: DeskView | undefined,
   batch: LabelledBatch | undefined,
-  key: Keypair | undefined,
+  you: string | undefined,
+  helper: () => Promise<Keypair>,
   record: Activity["record"],
   refresh: () => Promise<unknown>,
 ) {
@@ -87,12 +89,13 @@ export function useSettlement(
 
   // Each poll brings a new view, which is when a step can fall due.
   useEffect(() => {
-    if (!view || !batch || !key || busy.current || Date.now() - lastTry.current < RETRY_AFTER) return;
-    if (!batch.orders.some((order) => order.owner === key.publicKey())) return;
+    if (!view || !batch || !you || busy.current || Date.now() - lastTry.current < RETRY_AFTER) return;
+    if (!batch.orders.some((order) => order.owner === you)) return;
     busy.current = true;
     lastTry.current = Date.now();
-    const turn = { name, batch, terms: view.terms, price: view.price, key, attempts: attempts.current++ };
-    inTurn(key, () => takeStep(turn))
+    const turn = { name, batch, terms: view.terms, price: view.price, you, attempts: attempts.current++ };
+    helper()
+      .then((key) => inTurn(key, () => takeStep({ ...turn, key })))
       .then(async (entry) => {
         if (!entry) return;
         record(entry);
@@ -103,5 +106,5 @@ export function useSettlement(
       .finally(() => {
         busy.current = false;
       });
-  }, [name, view, batch, key, record, refresh]);
+  }, [name, view, batch, you, helper, record, refresh]);
 }
