@@ -6,3 +6,4 @@ dist/
 *.local.json
 .stellar/
 .DS_Store
+.claude/

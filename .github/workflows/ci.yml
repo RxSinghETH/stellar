@@ -1,0 +1,34 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32v1-none && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+      - run: cargo fmt --check
+        working-directory: contracts
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: contracts
+      - run: cargo test
+        working-directory: contracts
+      - run: cargo build --release --target wasm32v1-none
+        working-directory: contracts
+      - name: The reference model still gives the committed answers
+        run: python3 tools/make_vectors.py && git diff --exit-code contracts/midfix/src/vectors.txt
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
