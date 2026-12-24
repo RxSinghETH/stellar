@@ -1,140 +1,155 @@
+<p align="center"><img src="docs/images/hero.jpg" alt="Meet in the middle. Euros wanted on the left, dollars wanted on the right, joined at the price 1.0685." width="100%"></p>
+
 # Midfix
 
-**The five-minute euro fix for stablecoins on Stellar.** Say what must arrive and the most you will pay. Every five
-minutes, orders settle together at one published price. Businesses going opposite ways trade with each other at the
-middle price, and a funded reserve delivers whatever is missing.
+[![ci](https://github.com/RxSinghETH/stellar/actions/workflows/ci.yml/badge.svg)](https://github.com/RxSinghETH/stellar/actions/workflows/ci.yml)
 
-Built for Stellar Hacks: Full Orbit. It runs on **Stellar testnet** with test tokens. It has not been audited.
+**A five-minute fix for euro and dollar stablecoins on Stellar.** A business says the exact amount that must arrive and
+the most it will pay. Orders close, then one euro price is published. Opposite orders trade with each other at that
+price. A bidder or the funded reserve delivers what is missing, for at most 0.2% over it.
 
-![A batch in the web app: 60% of the order is matched with another business](docs/app.jpg)
+It is for payroll and remittance teams that must land an exact amount in the other currency.
+
+> Runs on Stellar testnet with test tokens. Not audited. Built for Stellar Hacks: Full Orbit, December 2026.
+
+## Try it
+
+**In the browser**, with no wallet. The page opens a test account for you.
+
+```bash
+git clone https://github.com/RxSinghETH/stellar && cd stellar
+npm ci && npm run dev        # http://localhost:5178
+```
+
+1. On **Convert**, press *Place order*. You are on the practice desk, where a batch takes 90 seconds.
+2. Press *Order 6,400 USD as the other business*. Watch the two orders meet at the price.
+3. Open the batch in the **Ledger**. Every step links to its transaction.
+
+**In a terminal**, one command. It needs Node 22.18 or later, no keys and no Rust.
+
+```bash
+npm run demo                 # about two and a half minutes
+```
+
+It creates accounts and a desk, plays three stories, and checks every balance to the last unit.
+
+| Story | What happens | On testnet |
+|---|---|---|
+| Match | Payroll wants 10,000 euros, an importer wants 6,480 dollars. They trade 6,000 euros at the middle price, and a bidder brings the rest | [matched](https://stellar.expert/explorer/testnet/tx/8fb8a54f6311251da09d2850f1b646601e2b94fe8f12822c252879e6a07ee42a), [gap delivered](https://stellar.expert/explorer/testnet/tx/942095806c1d384665f8d1088d8d853b35f9b4db1c3613e26a159d3b5089dce1) |
+| Backstop | Nobody else is there. The reserve still delivers all 5,000 euros | [delivered](https://stellar.expert/explorer/testnet/tx/580f0fb64a2c8e3efaaefe268d9af392a9bcca529e9de00829d7ee3f235960b6) |
+| Silence | The price feed goes quiet. Everyone gets everything back, fee included | [refunded](https://stellar.expert/explorer/testnet/tx/83558d40650de4d6ded301133842d833cb56e52dc840f589dc186f25a64df63d) |
+
+![A settled batch: two orders, one price, and what each side paid](docs/images/ticket.jpg)
 
 ## The problem
 
-A company paying staff in euros from a dollar balance needs an exact amount to arrive. On Stellar, a large conversion
-moves the price. This is what converting really cost on mainnet on 24 December 2026 at 12:16 UTC, compared with the euro
-price published at that moment (negative is better than the published price):
+Payroll in another currency needs an exact amount to arrive. On Stellar, a large conversion moves the price. This is what
+converting **lost on mainnet** against the published euro price, measured on 24 December 2026 at 14:34 UTC
+([data](docs/evidence/costs.json), [script](scripts/compare.ts)):
 
-| Convert | Classic exchange, best single path | Aquarius pools | Midfix, no match | Midfix, half matched | Midfix, all matched |
-|---|---|---|---|---|---|
-| 10,000 USDC to EURC | **-0.06%** | 0.27% | 0.22% | 0.12% | 0.02% |
-| 50,000 USDC to EURC | **0.05%** | 15.98% | 0.22% | 0.12% | 0.02% |
-| 100,000 USDC to EURC | 14.59% | 27.52% | **0.22%** | 0.12% | 0.02% |
-| 10,000 EURC to USDC | 0.38% | 0.97% | **0.22%** | 0.12% | 0.02% |
-| 50,000 EURC to USDC | 0.59% | 17.25% | **0.22%** | 0.12% | 0.02% |
-| 100,000 EURC to USDC | 42.51% | 29.16% | **0.22%** | 0.12% | 0.02% |
-
-Bold is the cheapest without a match. So Midfix is **not** the cheapest way to buy up to 50,000 euros. It wins on large
-amounts, on selling euros, and whenever orders match. Midfix's numbers are its fixed terms (0.2% spread, 0.02% fee), for
-orders its reserve can cover. Run `node scripts/compare.ts` to measure again now. Curve and Soroswap are not included.
-
-Meanwhile somebody else needs dollars and holds euros. They never meet. Banks solved this long ago: they collect
-orders and trade them all at one daily [fix](https://www.fca.org.uk/publication/occasional-papers/occasional-paper-46.pdf).
-Midfix does it every five minutes, in a contract, with no bank in the middle.
-
-**Who it is for:** payroll and remittance companies that must deliver an exact amount in the other currency.
-
-## See it work
-
-You need Node 22.18 or later. No wallet, no keys and no Rust.
-
-```bash
-npm ci && npm run demo
-```
-
-In about two and a half minutes this creates new accounts and a new desk on testnet, and plays three stories. It checks
-every balance to the last unit and prints a link for every step.
-
-| Story | What it shows | Example transaction |
+| Convert | Classic exchange, best single path | Aquarius pools |
 |---|---|---|
-| Match | Payroll wants 10,000 euros, an importer wants 6,480 dollars. They trade 6,000 euros with each other at mid. A bidder brings the rest | [matched](https://stellar.expert/explorer/testnet/tx/8fb8a54f6311251da09d2850f1b646601e2b94fe8f12822c252879e6a07ee42a), [filled](https://stellar.expert/explorer/testnet/tx/942095806c1d384665f8d1088d8d853b35f9b4db1c3613e26a159d3b5089dce1) |
-| Backstop | Nobody else is there. The reserve still delivers all 5,000 euros, 0.2% over mid | [delivered](https://stellar.expert/explorer/testnet/tx/580f0fb64a2c8e3efaaefe268d9af392a9bcca529e9de00829d7ee3f235960b6) |
-| Silence | The price feed dies. Everyone gets everything back, fee included | [refunded](https://stellar.expert/explorer/testnet/tx/83558d40650de4d6ded301133842d833cb56e52dc840f589dc186f25a64df63d) |
+| 10,000 USDC to EURC | 0.15% | 0.34% |
+| 50,000 USDC to EURC | 0.70% | 15.93% |
+| 100,000 USDC to EURC | 37.03% | 27.48% |
+| 10,000 EURC to USDC | 0.11% | 0.90% |
+| 50,000 EURC to USDC | 0.31% | 17.30% |
+| 100,000 EURC to USDC | 25.45% | 29.20% |
 
-The web app uses the public desk, with Reflector's real euro price:
+Curve and Soroswap are not included. The numbers change by the minute, so run `npm run compare` for today's.
 
-```bash
-npm ci && npm run dev
-```
+Small amounts are cheap there already. Large ones are not, and the two sides never see each other. Currency desks solved
+this with a daily [fix](https://www.fca.org.uk/publication/occasional-papers/occasional-paper-46.pdf): collect orders, then
+trade them all at one price. Midfix does that every five minutes, in a contract.
 
-Open http://localhost:5178. The page makes a test account for you. You can also play the business on the other side, or
-fill the gap in the auction.
+**What Midfix charges** is fixed by the contract, for any order its reserve can cover: 0.02% for cover, plus up to 0.2% on
+the part nobody matched. So an order costs 0.02% when fully matched and
+0.22% when not matched at all. Everyone on the same side of a batch pays the same rate. The side with the gap shares its
+cost.
 
 ## How a batch works
 
-1. **Order.** You name the exact amount that must arrive and the most you will pay, and deposit that. The contract sets
-   aside the full amount from the reserve. If it cannot, it refuses the order. So every accepted order is covered.
-2. **Close.** Orders close one minute before the price is made. Nobody can order at a price they have already seen.
-3. **Price.** The batch settles at the one Reflector price with its label. Not the latest one, not a similar one.
-4. **Match.** Opposite orders trade at that price, with no spread.
-5. **Gap.** What is left goes to a one-minute auction. The reward rises from zero to 0.2%, and the first taker delivers.
-   If nobody comes, the reserve delivers at 0.2%.
-6. **Payout.** The exact amount goes to the recipient, and what was not spent goes back. Anyone can trigger every step.
+| Time | Step | Why |
+|---|---|---|
+| −6:00 | Orders open. You name the exact amount and your limit, and deposit the limit | The reserve sets your full amount aside. If it cannot, the order is refused |
+| −1:00 | Orders close | The price does not exist yet, so nobody can trade on it |
+| 0:00 | Reflector publishes the euro price with this batch's label | The batch can use that price and no other |
+| about +0:25 | Opposite orders trade at that price. The gap goes to auction | The reward rises from 0 to 0.2% in a minute. The first bidder delivers |
+| a minute later | If nobody bid, the reserve delivers | Exact amounts arrive. What you did not spend comes back |
 
-You pay a 0.02% fee for guaranteed cover. If your limit is passed you get your money back minus that fee. If the price is
-missing, jumps more than 2%, or nobody settles within 15 minutes, you get everything back.
+If the batch is not settled within 15 minutes, or the price moved more than 2% since the first order, everyone is
+refunded in full, fee included. If the price passed only your limit, your order does not trade and you get your deposit
+back minus the 0.02% fee.
+Anyone can take any step, and money only goes to the addresses in the order. There is no admin and no upgrade path.
 
-The exact rules, including rounding, are in [docs/SPEC.md](docs/SPEC.md).
+The exact rules, with rounding, are in [docs/SPEC.md](docs/SPEC.md).
 
-## What is live
+## What is new here
 
-| | Address on testnet |
+Batches, committed liquidity and netting exist elsewhere ([credits](#credits)). What Midfix adds on Stellar:
+
+- **A price that cannot be known or chosen.** Reflector labels each price with its time and never changes it. A batch
+  names its label in advance, before that price exists. Nobody can pick a better moment to settle.
+- **Exact amounts, covered from the start.** You order what must *arrive*. The contract takes an order only if its
+  reserve could deliver all of it alone.
+- **No price, no trade.** A dead, late or jumping feed ends in full refunds, never in a stuck or stale trade.
+
+I searched the public descriptions of 867 hackathon entries on 24 December and found no other batch exchange or netting desk.
+
+## Evidence for each criterion
+
+| Criterion | What to check |
 |---|---|
-| Desk | [`CBF3B5UL…VNFZH`](https://stellar.expert/explorer/testnet/contract/CBF3B5ULBSPIW3I74XEWFABGOTGJQYB24HNNOIOS75TPGMAUPHGVNFZH) |
-| Price | [Reflector's fiat feed](https://stellar.expert/explorer/testnet/contract/CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W) |
-| Tokens | Two test tokens anyone can mint. The contract tests use real Stellar Asset Contracts, the kind USDC and EURC are |
+| Working product | `npm run demo`. The [live desk](https://stellar.expert/explorer/testnet/contract/CBF3B5ULBSPIW3I74XEWFABGOTGJQYB24HNNOIOS75TPGMAUPHGVNFZH) on testnet, settling at Reflector's price. The Ledger page, which reads every batch from the network |
+| Innovation | The label rule in [`oracle.rs`](contracts/midfix/src/oracle.rs) and `clear` in [`lib.rs`](contracts/midfix/src/lib.rs) |
+| Market fit | The measured costs above, and [the limits](#limits), which say where Midfix is not the best choice |
+| Code quality | [CI](https://github.com/RxSinghETH/stellar/actions/workflows/ci.yml) runs the contract tests, the planted bugs, the unit tests, the lint and both builds on each push |
 
-All addresses are in [deployments/testnet.json](deployments/testnet.json). The desk takes any two 7-decimal tokens.
-
-## How it is tested
-
-| Check | Where |
+| Test | Result |
 |---|---|
-| 32 contract tests: every rule, every refusal, who may call what, and the largest amounts at both ends of the price range | [test.rs](contracts/midfix/src/test.rs) |
-| 6,000 random sequences of orders, prices, outages, fills and withdrawals. After **every step** the desk must hold exactly what it owes, to the last unit | `random_sequences` in the same file. `SEQUENCES=12000` searches 48,000, which also passes |
-| 400 batches compared with a second implementation, written from the spec alone by a different AI model | [reference.py](tools/reference.py), [vectors.txt](contracts/midfix/src/vectors.txt) |
-| 14 bugs planted on purpose, to test the tests. Some got through at first, which led to better tests. All 14 are now caught | `python3 tools/plant_bugs.py`, [source](tools/plant_bugs.py) |
-| A full batch of 32 orders from 8 accounts at once, on testnet: 26 KB written and 19 million instructions, including the spare room the client asks for | [stress.ts](scripts/stress.ts), [transaction](https://stellar.expert/explorer/testnet/tx/9aa8bc0c42bf25e89e4ce381ba54c82d7019b90fbe8944cc5d0de179b810e790) |
+| [32 contract tests](contracts/midfix/src/test.rs), 4 of them random | 6,000 sequences of orders, outages, bids and withdrawals. After every step the desk holds exactly what it owes |
+| [A second implementation](tools/reference.py) of the pricing, written from the spec by a different AI model | Agrees with the contract and the TypeScript on 400 batches |
+| [Planted bugs](tools/plant_bugs.py), to test the tests | 14 of 14 are caught by fixed tests, with the random ones switched off |
+| [76 unit tests](sdk/src) of the shared TypeScript | Pricing, batch phases, order checks, amounts |
+| [A full batch](scripts/stress.ts) of 32 orders from 8 accounts at once | [Settled on testnet](https://stellar.expert/explorer/testnet/tx/707840815a4772c5c462093ff04ca3a7bb907975afdf749f3921a1df904fb71e) |
 
 ```bash
-cargo test --manifest-path contracts/Cargo.toml
+npm test                     # shared TypeScript, seconds
+npm run test:contracts       # contract, needs Rust
+python3 tools/plant_bugs.py  # planted bugs, about 1.5 minutes
 ```
-
-A longer random search found a payment a few ten-millionths under the mid price, which the rules did not allow. The money
-was exact, but the rule was wrong about rounding. The exact limit is now in the spec and has its own test.
-
-Testing on a real network paid off too: two orders in the same few seconds used to collide, because a Stellar transaction
-declares its size before it runs. The client now leaves room for a full batch (`leaveRoom` in
-[midfix.ts](web/src/midfix.ts)).
 
 ## Limits
 
-- **Nobody uses it yet.** I found no evidence that companies trade both ways on Stellar today. Euro volume on the classic
-  exchange is roughly 40,000 to 210,000 a day. Without opposite orders you pay the reserve's 0.2%.
-- **One reserve per desk.** It must keep enough of both tokens. It cannot change the terms or refuse a covered order.
-- **The token is not the euro.** The table shows EURC trading below the published euro price. If that gap grows past the
-  0.2% spread, traders can buy EURC elsewhere and sell it to the reserve. A real reserve must be able to redeem EURC.
+- **No proven demand.** I found no evidence that companies trade both ways on Stellar today. Euro volume on the classic
+  exchange was roughly 40,000 to 210,000 a day in December. Without opposite orders you pay the reserve's price.
+- **Not the cheapest for small amounts.** At 10,000 the classic exchange lost 0.15%. An unmatched Midfix order costs 0.22%.
+- **The reserve must be big enough.** It locks the full amount of every order until the price comes, so matches do not
+  make it smaller. There is one reserve per desk.
 - **One price source.** The desk checks the label, the age and the size of the move, but trusts Reflector's euro price.
-  It also assumes a dollar token is worth a dollar and a euro token a euro.
-- **Issuer powers stay.** An issuer that can freeze or claw back a token can do so inside the desk.
-- **A batch can be crowded out.** It takes 32 orders. The smallest order is 100, so filling a batch takes 3,200 tokens
-  and costs a fee of about 0.64. A desk for real money needs a higher minimum.
-- **Every step needs a caller.** The web page does it for your own batch, `npm run keeper` does it for all.
-- The app uses a test account in your browser. It does not connect to wallets yet.
+- **A token is not its currency.** If EURC trades far below the euro, traders can sell it to the reserve. A real reserve
+  needs to redeem EURC. An issuer that can freeze or claw back a token can do so inside the desk.
+- **A batch can be crowded out.** It takes 32 orders of at least 100, so filling one costs about 0.64 euros or dollars in fees. A desk for
+  real money needs a higher minimum.
+- **Somebody must take each step.** The page does it for your own batch, and `npm run keeper` for all.
+- **The practice desk's price is set by the page.** It copies Reflector's. Anyone can set it, which is fine for practice only.
+- The app has no wallet support yet. It uses a test account in your browser.
 
 ## Where things are
 
 | Path | What |
 |---|---|
-| [contracts/midfix](contracts/midfix/src) | The desk. `math.rs` prices, `lib.rs` moves money, `oracle.rs` reads the price |
-| [contracts/mock-oracle](contracts/mock-oracle/src/lib.rs), [test-token](contracts/test-token/src/lib.rs) | Only for tests and the demo |
-| [scripts](scripts) | Demo, keeper, stress test, deployment |
-| [web](web/src) | The app |
-| [AGENTS.md](AGENTS.md) | Short instructions for coding agents |
+| [`contracts/midfix`](contracts/midfix/src) | The desk. `math.rs` prices, `oracle.rs` reads the price, `lib.rs` moves the money |
+| [`sdk`](sdk/src) | Shared TypeScript: pricing, batch rules, transactions, history. Used by the app and the scripts |
+| [`web`](web/src) | The app, in `pages`, `components` and `hooks`. The rules it shows live in `sdk` |
+| [`scripts`](scripts) | Demo, keeper, stress test, cost measurement, deployment |
+| [`tools`](tools) | The second implementation and the planted bugs |
+| [`contracts/mock-oracle`](contracts/mock-oracle/src/lib.rs), [`test-token`](contracts/test-token/src/lib.rs) | For tests and the practice desk only |
 
 ## Credits
 
-Written during the hackathon with AI models: Claude wrote the code, Antigravity wrote the reference model, and Codex
-reviewed the contract. No code was copied from other projects. These ETHGlobal projects inspired the design:
-[Clearing Bell](https://ethglobal.com/showcase/clearing-bell-5yqt5) (timed batches),
+Written during the hackathon with AI models. Claude wrote the code. Antigravity wrote the second implementation. Codex
+reviewed the contract and wrote the batch and order rules in `sdk`. No code was copied from other projects. Three ETHGlobal
+projects inspired the design: [Clearing Bell](https://ethglobal.com/showcase/clearing-bell-5yqt5) (timed batches),
 [DepthCommit](https://github.com/gunrflxtion/depthcommit) (liquidity committed in advance) and
 [Nette-fi](https://ethglobal.com/showcase/nette-fi-rhf52) (netting payroll). MIT licence.
