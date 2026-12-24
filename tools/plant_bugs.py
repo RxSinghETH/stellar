@@ -36,9 +36,10 @@ BUGS = [
 def plant(worker, folder):
     """Runs every WORKERS-th bug in its own copy of the contracts."""
     copy = Path(folder) / str(worker)
-    # A cheap copy that shares disk blocks where it can, and keeps the build so only the planted bug is compiled.
+    # A cheap copy that shares disk blocks where it can. It keeps the build and its file times, so that Cargo compiles
+    # only the planted bug.
     how = ["-c"] if sys.platform == "darwin" else ["--reflink=auto"]
-    subprocess.run(["cp", *how, "-R", SOURCE, copy], check=True)
+    subprocess.run(["cp", *how, "-pR", SOURCE, copy], check=True)
     results = []
     for file, code, broken, name in BUGS[worker::WORKERS]:
         path = copy / "midfix/src" / file
