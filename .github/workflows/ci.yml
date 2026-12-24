@@ -31,6 +31,9 @@ jobs:
         run: python3 tools/make_vectors.py && git diff --exit-code contracts/midfix/src/vectors.txt
   planted-bugs:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -39,7 +42,7 @@ jobs:
           workspaces: contracts
       - run: cargo test -p midfix --no-run
         working-directory: contracts
-      - run: python3 tools/plant_bugs.py
+      - run: python3 tools/plant_bugs.py ${{ matrix.part }}/4
   web:
     runs-on: ubuntu-latest
     steps:

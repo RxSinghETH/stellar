@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent / "contracts"
-WORKERS = 5
+WORKERS = min(5, os.cpu_count() or 1)
 
 # (file, code to replace, what to put there, what is wrong now)
 BUGS = [
@@ -58,6 +58,10 @@ def plant(worker, folder):
         path.write_text(original)
     return results
 
+
+# "python3 tools/plant_bugs.py 2/3" runs the second third of the list, so that CI can share the work between machines.
+part, parts = map(int, sys.argv[1].split("/")) if len(sys.argv) > 1 else (1, 1)
+BUGS = BUGS[part - 1 :: parts]
 
 with tempfile.TemporaryDirectory() as folder, cf.ThreadPoolExecutor(WORKERS) as pool:
     results = [r for part in pool.map(lambda w: plant(w, folder), range(WORKERS)) for r in part]
