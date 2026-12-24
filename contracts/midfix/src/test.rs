@@ -216,6 +216,27 @@ fn the_tightest_order_can_always_pay_its_share() {
     assert!(above > 0, "this test no longer reaches the rounding it is about");
 }
 
+/// The case behind the rounding rule: three opposite orders each round up, and that closes the last units of the gap.
+#[test]
+fn rounding_can_close_the_last_units_of_a_gap() {
+    let d = Desk::new();
+    let price = 107_000_000_000_001; // does not divide evenly
+    d.oracle.set(&price, &T0);
+    let parts = [10 * ONE + 1, 10 * ONE + 2, 10 * ONE + 3];
+    let brought: i128 = parts.iter().map(|w| cost(Side::Usd, *w, price, 0)).sum();
+    let (label, i, ..) = d.place(Side::Eur, brought, roomy(Side::Eur, brought));
+    for want in parts {
+        d.place(Side::Usd, want, roomy(Side::Usd, want));
+    }
+    d.publish(label, price);
+    assert_eq!(d.desk.clear(&label), Status::Done);
+    let pays = d.desk.outcome(&label, &i).pays;
+    assert_eq!(pays, parts.iter().sum::<i128>());
+    assert!((1..=4).contains(&(cost(Side::Eur, brought, price, 0) - pays)));
+    d.pay_all(label);
+    d.check_solvent(&[label]);
+}
+
 #[test]
 fn a_perfect_match_needs_nobody_else() {
     let d = Desk::new();
@@ -805,8 +826,10 @@ fn survives(steps: std::vec::Vec<Step>) {
             assert_eq!(got, *want);
             assert_eq!(back, max_pay - out.fee - out.pays);
             assert!(back >= 0);
-            // At least the mid price, at most the reserve's price, to within rounding.
-            assert!(out.pays >= cost(*side, *want, b.price, 0) - 1);
+            // At least the mid price, at most the reserve's price, to within rounding. Each opposite order rounds what
+            // it brings up by less than one unit. When that alone closes the gap, this side shares those units.
+            let opposite = b.orders.iter().filter(|o| o.side != *side).count() as i128;
+            assert!(out.pays >= cost(*side, *want, b.price, 0) - 1 - cost(*side, opposite, b.price, 0));
             assert!(out.pays <= cost(*side, *want, b.price, SPREAD) + 2);
         } else {
             assert_eq!((got, back), (0, max_pay - out.fee));

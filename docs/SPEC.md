@@ -86,6 +86,7 @@ change the terms, touch a locked amount, or refuse a covered order. There is no 
 
 1. The desk's balance of each token equals: reserve free + reserve locked + everything still owed to orders.
 2. An eligible order receives exactly `want` and pays at most `max_pay`.
-3. Everyone on the same side of a batch pays the same rate, to within rounding.
+3. Everyone on the same side of a batch pays the same rate, between the mid price and the reserve's price. Rounding
+   can move a payment by at most two units, plus the worth of one unit for every opposite order.
 4. Reserve balances never go negative, and withdrawals never touch locked amounts.
 5. Every batch can always reach Done or Void, whatever the oracle does.

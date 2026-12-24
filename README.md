@@ -11,18 +11,21 @@ Built for Stellar Hacks: Full Orbit. It runs on **Stellar testnet** with test to
 ## The problem
 
 A company paying staff in euros from a dollar balance needs an exact amount to arrive. On Stellar, a large conversion
-moves the price. These are real mainnet quotes from 24 December 2026 for turning USDC into EURC, compared with the rate
-for 100 USDC:
+moves the price. This is what converting really cost on mainnet on 24 December 2026 at 12:16 UTC, compared with the euro
+price published at that moment (negative is better than the published price):
 
-| Size | Classic exchange, best single path | Aquarius pools |
-|---|---|---|
-| 10,000 USDC | 0.14% | 0.41% |
-| 50,000 USDC | 0.26% | 16% |
-| 100,000 USDC | 9.4% | 28% |
+| Convert | Classic exchange, best single path | Aquarius pools | Midfix, no match | Midfix, half matched | Midfix, all matched |
+|---|---|---|---|---|---|
+| 10,000 USDC to EURC | **-0.06%** | 0.27% | 0.22% | 0.12% | 0.02% |
+| 50,000 USDC to EURC | **0.05%** | 15.98% | 0.22% | 0.12% | 0.02% |
+| 100,000 USDC to EURC | 14.59% | 27.52% | **0.22%** | 0.12% | 0.02% |
+| 10,000 EURC to USDC | 0.38% | 0.97% | **0.22%** | 0.12% | 0.02% |
+| 50,000 EURC to USDC | 0.59% | 17.25% | **0.22%** | 0.12% | 0.02% |
+| 100,000 EURC to USDC | 42.51% | 29.16% | **0.22%** | 0.12% | 0.02% |
 
-An order nobody matches costs 0.22% at Midfix, fee included. So for 10,000 the classic exchange is cheaper unless at
-least 40% of your order is matched. From 50,000 up, Midfix is cheaper even with no match at all, as long as the reserve
-is large enough. Fully matched, it costs 0.02% at any size.
+Bold is the cheapest without a match. So Midfix is **not** the cheapest way to buy up to 50,000 euros. It wins on large
+amounts, on selling euros, and whenever orders match. Midfix's numbers are its fixed terms (0.2% spread, 0.02% fee), for
+orders its reserve can cover. Run `node scripts/compare.ts` to measure again now. Curve and Soroswap are not included.
 
 Meanwhile somebody else needs dollars and holds euros. They never meet. Banks solved this long ago: they collect
 orders and trade them all at one daily [fix](https://www.fca.org.uk/publication/occasional-papers/occasional-paper-46.pdf).
@@ -86,8 +89,8 @@ All addresses are in [deployments/testnet.json](deployments/testnet.json). The d
 
 | Check | Where |
 |---|---|
-| 30 contract tests: every rule, every refusal, who may call what, and the largest amounts at both ends of the price range | [test.rs](contracts/midfix/src/test.rs) |
-| 6,000 random sequences of orders, prices, outages, fills and withdrawals. After **every step** the desk must hold exactly what it owes, to the last unit | `random_sequences` in the same file |
+| 31 contract tests: every rule, every refusal, who may call what, and the largest amounts at both ends of the price range | [test.rs](contracts/midfix/src/test.rs) |
+| 6,000 random sequences of orders, prices, outages, fills and withdrawals. After **every step** the desk must hold exactly what it owes, to the last unit | `random_sequences` in the same file. `SEQUENCES=12000` searches 48,000, which also passes |
 | 400 batches compared with a second implementation, written from the spec alone by a different AI model | [reference.py](tools/reference.py), [vectors.txt](contracts/midfix/src/vectors.txt) |
 | 14 bugs planted on purpose, to test the tests. Some got through at first, which led to better tests. All 14 are now caught | `python3 tools/plant_bugs.py`, [source](tools/plant_bugs.py) |
 | A full batch of 32 orders from 8 accounts at once, on testnet: 26 KB written and 19 million instructions, including the spare room the client asks for | [stress.ts](scripts/stress.ts), [transaction](https://stellar.expert/explorer/testnet/tx/9aa8bc0c42bf25e89e4ce381ba54c82d7019b90fbe8944cc5d0de179b810e790) |
@@ -96,7 +99,10 @@ All addresses are in [deployments/testnet.json](deployments/testnet.json). The d
 cargo test --manifest-path contracts/Cargo.toml
 ```
 
-Testing on a real network paid off: two orders in the same few seconds used to collide, because a Stellar transaction
+A longer random search once broke a rule about one run in several: a payment came out a few ten-millionths under the mid
+price. The money was exact, but the rule was wrong about rounding. The exact limit is now in the spec and has its own test.
+
+Testing on a real network paid off too: two orders in the same few seconds used to collide, because a Stellar transaction
 declares its size before it runs. The client now leaves room for a full batch (`leaveRoom` in
 [midfix.ts](web/src/midfix.ts)).
 
@@ -105,6 +111,8 @@ declares its size before it runs. The client now leaves room for a full batch (`
 - **Nobody uses it yet.** I found no evidence that companies trade both ways on Stellar today. Euro volume on the classic
   exchange is roughly 40,000 to 210,000 a day. Without opposite orders you pay the reserve's 0.2%.
 - **One reserve per desk.** It must keep enough of both tokens. It cannot change the terms or refuse a covered order.
+- **The token is not the euro.** The table shows EURC trading below the published euro price. If that gap grows past the
+  0.2% spread, traders can buy EURC elsewhere and sell it to the reserve. A real reserve must be able to redeem EURC.
 - **One price source.** The desk checks the label, the age and the size of the move, but trusts Reflector's euro price.
   It also assumes a dollar token is worth a dollar and a euro token a euro.
 - **Issuer powers stay.** An issuer that can freeze or claw back a token can do so inside the desk.
