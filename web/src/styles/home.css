@@ -122,7 +122,7 @@
   font-size: clamp(1.8rem, 3.4vw, 2.6rem);
 }
 
-/* The widths follow the real times: 5 minutes, 1 minute, 25 seconds, 1 minute. */
+/* Earlier steps last longer, so they get more room. The widths are not to scale. */
 .timeline {
   display: grid;
   grid-template-columns: 2.5fr 1.7fr 1.6fr 2fr 1.7fr;
@@ -325,21 +325,43 @@
   .costs-section,
   .refusals,
   .verify {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .timeline li {
-    padding: 0 0 24px 20px;
-    border-top: 0;
-    border-left: 6px solid var(--eur);
+  /* On a narrow screen the time axis runs down the page: a thin line with one marker for each moment. */
+  .timeline li,
+  .timeline li:nth-child(n) {
+    --moment: var(--eur);
+    padding: 0 0 28px 30px;
+    border: 0;
   }
 
   .timeline li:nth-child(2) {
-    border-left-color: var(--ink);
+    --moment: var(--ink);
   }
 
   .timeline li:nth-child(n + 3) {
-    border-left-color: var(--usd-strong);
+    --moment: var(--usd-strong);
+  }
+
+  .timeline li::before {
+    position: absolute;
+    top: 9px;
+    left: 0;
+    width: 13px;
+    height: 13px;
+    background: var(--moment);
+    content: "";
+  }
+
+  .timeline li:not(:last-child)::after {
+    position: absolute;
+    top: 28px;
+    bottom: -3px;
+    left: 6px;
+    width: 1px;
+    background: #a9b1c4;
+    content: "";
   }
 
   .home > section {
